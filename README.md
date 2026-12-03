@@ -21,7 +21,26 @@ Rhyth connects people through the music they listen to. You search for songs, pl
 
 Python 3.10+ · Flask 3 · Flask-Login · Flask-WTF (CSRF) · SQLAlchemy 2 · PostgreSQL · Bootstrap 5 · vanilla JavaScript
 
-## Quick start
+## Run it on your laptop (easiest)
+
+You only need **Python 3.9+** and **Git**. Everything else, including the database, is set up for you.
+
+1. Install Python and Git if you don't have them:
+   - **macOS:** open Terminal and run `xcode-select --install` (installs Git and Python 3), or get Python from https://www.python.org/downloads/
+   - **Windows:** install Python from https://www.python.org/downloads/ (tick **"Add python.exe to PATH"**) and Git from https://git-scm.com/download/win
+2. Get the code:
+   ```
+   git clone https://github.com/EmilHuseynov19/rhyth-music-social-network.git
+   cd rhyth-music-social-network
+   git switch feature/hum-to-search
+   ```
+3. Start Rhyth:
+   - **macOS / Linux:** `python3 run_local.py`
+   - **Windows:** `python run_local.py`
+
+The first run takes a few minutes. It installs Rhyth's packages into `.venv`, starts a built-in PostgreSQL database in `.localdb` (nothing to install separately), creates `.env` with a random secret key, loads lyrics for a few artists, and opens **http://127.0.0.1:5050** in your browser. Later runs start in seconds. Press **Ctrl+C** to stop. Your accounts and playlists stay in `.localdb`; delete that folder to start fresh.
+
+## Quick start (with your own PostgreSQL)
 
 1. **Install PostgreSQL** (https://www.postgresql.org/download/) and create the database:
 
@@ -133,6 +152,7 @@ mobile_api.py           JSON API for a future mobile app (not registered yet)
 templates/              Jinja pages (all extend base.html)
 run_migrations.py       Schema upgrades for older databases
 migrate_*.py            Individual older migrations
+run_local.py            One-command local run with a built-in database
 start_app.ps1 / .sh     Start scripts
 docs/                   Notes on individual features (player, Play Now, playlist)
 ```

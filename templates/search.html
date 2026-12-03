@@ -392,10 +392,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                     });
                                 }
                                 playBtn.innerHTML = '<i class="bi bi-check-circle"></i> Playing!';
-                                playBtn.classList.add('btn-success');
                                 setTimeout(() => {
                                     playBtn.innerHTML = '<i class="bi bi-play-fill"></i> Play Now';
-                                    playBtn.classList.remove('btn-success');
                                 }, 2000);
                             } else {
                                 throw new Error(addData.error || 'Failed to add track');

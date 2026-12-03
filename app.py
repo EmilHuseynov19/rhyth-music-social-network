@@ -104,7 +104,14 @@ def get_songs(query: str):
     url = f"{BASE_URL}{requests.utils.requote_uri(query)}"
     
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=20)
+        # Mail.ru sometimes answers a search with a temporary server error (5xx)
+        # and succeeds a moment later, so try up to 3 times before giving up.
+        for attempt in range(3):
+            resp = requests.get(url, headers=HEADERS, timeout=20)
+            if resp.status_code < 500:
+                break
+            print(f"[Search] Mail.ru error {resp.status_code}, retrying ({attempt + 1}/3)")
+            time.sleep(0.7 * (attempt + 1))
         resp.raise_for_status()
         soup = BeautifulSoup(resp.text, "html.parser")
 

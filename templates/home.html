@@ -240,6 +240,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 async function addToPlaylist(btn, externalId, title, artist, streamUrl, trackId, autoPlay = false) {
     const originalText = btn.innerHTML;
+    const originalClass = btn.className;  // restore the button's own colour afterwards
 
     btn.disabled = true;
     btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Adding...';
@@ -288,8 +289,7 @@ async function addToPlaylist(btn, externalId, title, artist, streamUrl, trackId,
                 setTimeout(() => {
                     btn.disabled = false;
                     btn.innerHTML = originalText;
-                    btn.classList.remove('btn-success');
-                    btn.classList.add('btn-primary', 'btn-outline-primary');
+                    btn.className = originalClass;
                 }, 2000);
             }
         } else {

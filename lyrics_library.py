@@ -68,7 +68,7 @@ SCHEMA_SQL = [
 ]
 
 # Short words that are often typed glued to the next word ("изачарованно", "вдоль" is fine).
-GLUE_PREFIXES = set("иваксуоя") | {"не", "на", "по", "за", "до", "из", "от", "мы", "ты", "он", "a", "i"}
+GLUE_PREFIXES = set("иваксуоя") | {"не", "на", "по", "за", "до", "из", "от", "a", "i"}
 
 
 # ---------------------------------------------------------------- text helpers
@@ -351,6 +351,10 @@ def _db_vocab(conn):
 
 # ---------------------------------------------------------------- search
 
+def word_weight(w: str) -> float:
+    return 1.0 if len(w) >= 3 else 0.3
+
+
 def _best_snippet(lyrics: str, words: set) -> tuple:
     """Find the line (or pair of lines) containing the most query words."""
     lines = [ln.strip() for ln in (lyrics or "").splitlines() if ln.strip()]
@@ -422,11 +426,14 @@ def search(engine, query: str, limit: int = 5) -> dict:
             """), {"q": or_q, "n": limit * 10}).all()
 
     wanted = set(fixed)
+    total_weight = sum(word_weight(w) for w in wanted)
     matches = []
     for title, artist, lyrics, rank in rows:
         song_words = set(tokenize(f"{title} {artist} {lyrics}"))
-        coverage = len(wanted & song_words) / len(wanted)
-        if coverage < 0.5:
+        found = wanted & song_words
+        # Tiny words ("и", "ты") are in almost every song, so they count for little.
+        coverage = sum(word_weight(w) for w in found) / total_weight
+        if coverage < 0.5 or not any(len(w) >= 4 for w in found):
             continue
         snippet, line_hits = _best_snippet(lyrics, wanted)
         # Score: how many of the words the song has, plus a bonus when they sit together in one line.

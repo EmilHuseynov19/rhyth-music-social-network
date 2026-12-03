@@ -6,6 +6,8 @@ Rhyth connects people through the music they listen to. You search for songs, pl
 
 - **Accounts:** sign up and log in with email and password
 - **Music search and playback:** search tracks and play them in a persistent bottom-of-page player (play/pause, next/previous, shuffle, repeat, seek)
+- **Hum to search:** hold the mic button and hum, sing or whistle a tune; Rhyth shows its best guesses, and tapping one searches for it (needs ACRCloud keys)
+- **Search by lyrics:** type a line you remember, even with typos or words typed together, and Rhyth finds songs with those words. Free: Rhyth keeps its own lyrics library from LRCLIB
 - **Playlist:** one personal playlist per user, no size limit
 - **Taste matching:** a background job (every 5 minutes by default) finds users who saved the same track and opens a chat between them
 - **Messaging:** one-to-one chat threads with unread counts
@@ -66,6 +68,51 @@ Tables are created automatically on start. To create them without starting the s
 | `PORT` | no | `5000` | Port to serve on |
 | `MATCH_INTERVAL_SECONDS` | no | `300` | How often the matcher runs |
 | `DISABLE_MATCHER` | no | `0` | `1` turns the matcher off |
+| `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET` | for hum search | — | From an ACRCloud project with humming recognition |
+| `HUM_DAILY_LIMIT` | no | `30` | Hum searches per user per day |
+
+## Lyrics search (free, no keys)
+
+On the Search page choose **Words from the song** and type a line you remember. Rhyth:
+
+1. corrects typos against the words its library knows, including Russian sound-alike mistakes ("рисницах" → "ресницах") and words typed together ("изачеровна" → "и зачарованно"),
+2. finds songs containing those words with PostgreSQL full-text search,
+3. shows the best-matching line with the words highlighted, plus a normal title search. Tapping a song searches for it so it can be played.
+
+Lyrics come from [LRCLIB](https://lrclib.net), a free, open lyrics database, and are stored in Rhyth's own PostgreSQL (tables `lyrics_songs` and `lyrics_words`, created automatically). The library fills up three ways:
+
+- **Automatically:** when someone saves a song to their playlist, its lyrics are fetched from LRCLIB in the background.
+- **On demand:** load songs for artists or titles you care about:
+  ```
+  flask --app app lyrics-seed "Аллегрова" "Кино" "Ласковый май"
+  ```
+- **In bulk:** import the full LRCLIB database dump. It is very large (the November 2026 dump is about 64 GB compressed), so do this on a server with plenty of disk. Unpack it, then:
+  ```
+  flask --app app import-lyrics lrclib-db-dump.sqlite3 --cyrillic-only
+  ```
+  `--cyrillic-only` keeps only songs with Cyrillic lyrics, which keeps the library much smaller. `--limit 10000` does a trial run.
+
+`flask --app app lyrics-stats` shows how many songs the library has. Lyrics search needs PostgreSQL; on other databases the page falls back to title search.
+
+## Hum to search
+
+Optional. Without keys the app works as before, and the page says the feature isn't set up.
+
+**Hum to search (ACRCloud)**
+1. Sign up at https://console.acrcloud.com (14-day free trial, then paid per recognition).
+2. Create an *Audio & Video Recognition* project and attach the **humming** bucket (add the music bucket too if you also want to recognise recorded songs).
+3. Copy the project's host, access key and access secret into `.env`.
+4. On the Search page, hold **Hold to hum** for about 10 seconds. Rhyth records in the browser, sends a short WAV to ACRCloud, and lists its guesses. Recordings are not stored.
+
+The microphone only works on `http://localhost` or over `https`. Opening the app from another device by IP address over plain `http` blocks the microphone.
+
+## Tests
+
+```
+python -m unittest discover tests
+```
+
+External services are mocked, so the tests need no keys or network. The lyrics library's database tests run only when `TEST_DATABASE_URL` points to a PostgreSQL database they may wipe, for example `postgresql://postgres:<password>@localhost:5432/rhyth_test`.
 
 ## Upgrading an existing database
 
@@ -79,6 +126,9 @@ python run_migrations.py
 
 ```
 app.py                  Flask app: models, routes, matcher, Vibe Flow
+hum_recognition.py      Hum to search (ACRCloud)
+lyrics_library.py       Lyrics library and search (LRCLIB + PostgreSQL)
+tests/                  Automated tests
 mobile_api.py           JSON API for a future mobile app (not registered yet)
 templates/              Jinja pages (all extend base.html)
 run_migrations.py       Schema upgrades for older databases

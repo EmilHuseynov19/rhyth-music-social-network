@@ -15,11 +15,12 @@
     <div class="col-lg-8 mx-auto">
         <div class="card">
             <div class="card-body p-4">
-                <form method="POST" class="d-flex gap-2">
+                <form method="POST" class="d-flex gap-2" id="search-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="text" 
-                           class="form-control form-control-lg" 
-                           name="q" 
+                    <input type="text"
+                           class="form-control form-control-lg"
+                           id="search-q"
+                           name="q"
                            value="{{ q }}" 
                            placeholder="Search for songs or artists..." 
                            required
@@ -28,10 +29,76 @@
                         <i class="bi bi-search"></i> Search
                     </button>
                 </form>
+                <div class="btn-group btn-group-sm mt-3" role="group" aria-label="Search by">
+                    <input type="radio" class="btn-check" name="mode" id="mode-name" value="name" form="search-form" {% if mode != 'lyrics' %}checked{% endif %}>
+                    <label class="btn btn-outline-primary" for="mode-name"><i class="bi bi-music-note"></i> Song or artist</label>
+                    <input type="radio" class="btn-check" name="mode" id="mode-lyrics" value="lyrics" form="search-form" {% if mode == 'lyrics' %}checked{% endif %}>
+                    <label class="btn btn-outline-primary" for="mode-lyrics"><i class="bi bi-chat-quote"></i> Words from the song</label>
+                </div>
+                {% if not lyrics_enabled %}
+                <div class="small text-muted mt-1" id="lyrics-hint" {% if mode != 'lyrics' %}hidden{% endif %}>
+                    The lyrics library is still empty, so only song names are searched. It fills up as people save songs (see README).
+                </div>
+                {% endif %}
+
+                <hr class="my-4">
+
+                <div class="text-center" id="hum-box">
+                    <p class="text-muted mb-3">
+                        Don't know the name? <strong>Hold the button and hum, sing or whistle</strong> the tune for about 10 seconds.
+                    </p>
+                    <button type="button" class="btn btn-lg rounded-pill px-4 {{ 'btn-outline-danger' if hum_enabled else 'btn-outline-secondary' }}"
+                            id="hum-btn" {% if not hum_enabled %}disabled{% endif %}
+                            style="touch-action: none; user-select: none;">
+                        <i class="bi bi-mic-fill"></i> <span id="hum-btn-label">Hold to hum</span>
+                    </button>
+                    <div class="progress mt-3 mx-auto d-none" id="hum-progress" style="max-width: 320px; height: 6px;">
+                        <div class="progress-bar bg-danger" id="hum-progress-bar" style="width: 0%"></div>
+                    </div>
+                    <div class="small mt-2 text-muted" id="hum-status">
+                        {% if not hum_enabled %}Hum search is not set up yet. Add ACRCloud keys to .env (see README).{% endif %}
+                    </div>
+                    <div class="list-group mt-3 mx-auto text-start d-none" id="hum-results" style="max-width: 480px;"></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
+{% if mode == 'lyrics' and searched_words %}
+<div class="row mb-3">
+    <div class="col-lg-8 mx-auto small text-muted">
+        Searching for:
+        {% for w in searched_words %}{% if w.changed %}<strong class="text-body">{{ w.text }}</strong>{% else %}{{ w.text }}{% endif %} {% endfor %}
+        {% if corrections %}<span>({{ corrections }} word{{ 's' if corrections != 1 else '' }} corrected)</span>{% endif %}
+        {% if skipped %}<span>· not found, skipped: {{ skipped|join(', ') }}</span>{% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% if lyric_matches %}
+<div class="row mb-4">
+    <div class="col-lg-8 mx-auto">
+        <h3 class="h5 text-muted"><i class="bi bi-chat-quote"></i> Songs with these words</h3>
+        <div class="list-group">
+            {% for m in lyric_matches %}
+            <button type="button" class="list-group-item list-group-item-action lyric-match {{ 'border-primary border-2' if loop.first else '' }}"
+                    data-query="{{ (m.artist ~ ' ' ~ m.title) if m.artist else m.title }}">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <strong>{{ m.title }}</strong><br>
+                        <small class="text-muted">{{ m.artist or 'Unknown artist' }}</small>
+                    </div>
+                    <span class="badge {{ 'bg-success' if m.score >= 80 else 'bg-light text-dark' }}">{{ m.score }}% match</span>
+                </div>
+                <div class="small mt-2">…{% for part in m.snippet_parts %}{% if part.hit %}<mark>{{ part.text }}</mark>{% else %}{{ part.text }}{% endif %}{% endfor %}…</div>
+            </button>
+            {% endfor %}
+        </div>
+        <div class="small text-muted mt-2">Tap a song to find it and play it. Lyrics from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>.</div>
+    </div>
+</div>
+{% endif %}
 
 {% if results %}
 <div class="row mb-3">
@@ -94,6 +161,188 @@
 {% endif %}
 
 <script>
+// ===== Lyrics search =====
+// "Words from the song" mode: placeholder text, and tapping a guessed song runs a name search for it.
+(function () {
+    const q = document.getElementById('search-q');
+    const hint = document.getElementById('lyrics-hint');
+    const placeholders = { name: 'Search for songs or artists...', lyrics: 'Type a line you remember, e.g. "снежинки на ресницах..."' };
+    function update() {
+        const lyrics = document.getElementById('mode-lyrics').checked;
+        q.placeholder = placeholders[lyrics ? 'lyrics' : 'name'];
+        if (hint) hint.hidden = !lyrics;
+    }
+    document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener('change', update));
+    update();
+    document.querySelectorAll('.lyric-match').forEach(btn => btn.addEventListener('click', () => {
+        q.value = btn.dataset.query;
+        document.getElementById('mode-name').checked = true;
+        document.getElementById('search-form').submit();
+    }));
+})();
+
+// ===== Hum to search =====
+// Records mono audio while the button is held, encodes it as 16 kHz WAV in the
+// browser, sends it to /api/hum and lists the guesses. Clicking a guess runs a
+// normal search for it, so the usual Play Now / Add to Playlist buttons appear.
+(function () {
+    const btn = document.getElementById('hum-btn');
+    if (!btn || btn.disabled) return;
+    const label = document.getElementById('hum-btn-label');
+    const statusEl = document.getElementById('hum-status');
+    const progress = document.getElementById('hum-progress');
+    const bar = document.getElementById('hum-progress-bar');
+    const resultsEl = document.getElementById('hum-results');
+    const MAX_SECONDS = 12, MIN_SECONDS = 3, TARGET_RATE = 16000;
+
+    let ctx = null, stream = null, source = null, processor = null;
+    let chunks = [], startedAt = 0, timer = null, recording = false, pressed = false;
+
+    function setStatus(text, cls) {
+        statusEl.className = 'small mt-2 ' + (cls || 'text-muted');
+        statusEl.textContent = text;
+    }
+
+    async function start(e) {
+        e.preventDefault();
+        if (recording) return;
+        pressed = true;
+        resultsEl.classList.add('d-none');
+        resultsEl.innerHTML = '';
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setStatus('Your browser can\'t record here. Open Rhyth on http://localhost or over https.', 'text-danger');
+            return;
+        }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+        } catch (err) {
+            setStatus('Microphone access was blocked. Allow it in the browser and try again.', 'text-danger');
+            return;
+        }
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        source = ctx.createMediaStreamSource(stream);
+        processor = ctx.createScriptProcessor(4096, 1, 1);
+        chunks = [];
+        processor.onaudioprocess = ev => { if (recording) chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
+        source.connect(processor);
+        processor.connect(ctx.destination);
+        recording = true;
+        startedAt = performance.now();
+        if (!pressed) { stop(); return; }  // released while the mic permission prompt was open
+        btn.classList.replace('btn-outline-danger', 'btn-danger');
+        label.textContent = 'Listening… release when done';
+        progress.classList.remove('d-none');
+        setStatus('Hum, sing or whistle the tune.');
+        timer = setInterval(() => {
+            const s = (performance.now() - startedAt) / 1000;
+            bar.style.width = Math.min(100, (s / MAX_SECONDS) * 100) + '%';
+            if (s >= MAX_SECONDS) stop();
+        }, 100);
+    }
+
+    async function stop() {
+        if (!recording) return;
+        recording = false;
+        clearInterval(timer);
+        const seconds = (performance.now() - startedAt) / 1000;
+        const rate = ctx.sampleRate;
+        processor.disconnect(); source.disconnect();
+        stream.getTracks().forEach(t => t.stop());
+        ctx.close();
+        btn.classList.replace('btn-danger', 'btn-outline-danger');
+        label.textContent = 'Hold to hum';
+        progress.classList.add('d-none');
+        bar.style.width = '0%';
+
+        if (seconds < MIN_SECONDS) {
+            setStatus('That was too short. Hold the button for at least ' + MIN_SECONDS + ' seconds.', 'text-warning');
+            return;
+        }
+        setStatus('Finding your song…');
+        btn.disabled = true;
+        try {
+            const wav = encodeWav(downsample(mergeChunks(chunks), rate, TARGET_RATE), TARGET_RATE);
+            const form = new FormData();
+            form.append('audio', wav, 'hum.wav');
+            const resp = await fetch('{{ url_for("api_hum") }}', { method: 'POST', body: form });
+            const data = await resp.json();
+            if (!data.ok) throw new Error(data.error || 'Something went wrong.');
+            showMatches(data.matches);
+        } catch (err) {
+            setStatus(err.message, 'text-danger');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function showMatches(matches) {
+        if (!matches.length) {
+            setStatus('No match this time. Try humming the chorus, a bit louder and longer.', 'text-warning');
+            return;
+        }
+        setStatus('Is it one of these? Tap one to find it.', 'text-success');
+        matches.forEach(m => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center';
+            const text = document.createElement('span');
+            text.innerHTML = '<strong></strong><br><small class="text-muted"></small>';
+            text.querySelector('strong').textContent = m.title;
+            text.querySelector('small').textContent = m.artist || 'Unknown artist';
+            item.appendChild(text);
+            if (m.score !== null && m.score !== undefined) {
+                const badge = document.createElement('span');
+                badge.className = 'badge bg-light text-dark';
+                badge.textContent = Math.round(m.score * 100) + '% match';
+                item.appendChild(badge);
+            }
+            item.addEventListener('click', () => {
+                document.getElementById('search-q').value = (m.artist ? m.artist + ' ' : '') + m.title;
+                document.getElementById('search-form').submit();
+            });
+            resultsEl.appendChild(item);
+        });
+        resultsEl.classList.remove('d-none');
+    }
+
+    function mergeChunks(list) {
+        const out = new Float32Array(list.reduce((n, c) => n + c.length, 0));
+        let offset = 0;
+        list.forEach(c => { out.set(c, offset); offset += c.length; });
+        return out;
+    }
+
+    function downsample(data, fromRate, toRate) {
+        if (toRate >= fromRate) return data;
+        const ratio = fromRate / toRate, out = new Float32Array(Math.floor(data.length / ratio));
+        for (let i = 0; i < out.length; i++) {
+            const startIdx = Math.floor(i * ratio), endIdx = Math.min(data.length, Math.floor((i + 1) * ratio));
+            let sum = 0;
+            for (let j = startIdx; j < endIdx; j++) sum += data[j];
+            out[i] = sum / Math.max(1, endIdx - startIdx);
+        }
+        return out;
+    }
+
+    function encodeWav(samples, rate) {
+        const buffer = new ArrayBuffer(44 + samples.length * 2), view = new DataView(buffer);
+        const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+        writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); writeStr(8, 'WAVE');
+        writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+        view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+        writeStr(36, 'data'); view.setUint32(40, samples.length * 2, true);
+        for (let i = 0; i < samples.length; i++) {
+            const s = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        }
+        return new Blob([view], { type: 'audio/wav' });
+    }
+
+    btn.addEventListener('pointerdown', start);
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => { pressed = false; stop(); }));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+})();
+
 // Use event delegation to handle all buttons
 document.addEventListener('DOMContentLoaded', function() {
     document.body.addEventListener('click', function(e) {

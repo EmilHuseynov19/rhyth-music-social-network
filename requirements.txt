@@ -8,3 +8,4 @@ Werkzeug==3.0.1
 SQLAlchemy==2.0.23
 psycopg2-binary==2.9.9
 Flask-WTF==1.2.1
+rapidfuzz==3.10.1

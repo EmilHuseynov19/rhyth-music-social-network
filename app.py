@@ -5,6 +5,8 @@ import threading
 import random
 import secrets
 import sys
+
+import click
 from datetime import datetime
 from itertools import combinations
 from flask import Response
@@ -23,6 +25,9 @@ from flask_login import (
 )
 from sqlalchemy import UniqueConstraint, or_, func, Index
 from werkzeug.security import generate_password_hash, check_password_hash
+
+import hum_recognition
+import lyrics_library
 
 # =========================
 # App & PostgreSQL setup
@@ -676,16 +681,81 @@ def logout():
 @app.route("/search", methods=["GET", "POST"])
 @login_required
 def search():
-    results, q = [], ""
+    """Search Mail.ru by song name/artist, or (mode=lyrics) find songs from a line of their words."""
+    results, q, mode, lyric_matches, searched_words, corrections, skipped = [], "", "name", [], [], 0, []
+    lyrics_enabled = lyrics_library.is_available(db.engine)
     if request.method == "POST":
         q = request.form.get("q", "").strip()
-        if q:
+        mode = "lyrics" if request.form.get("mode") == "lyrics" else "name"
+        if q and mode == "lyrics" and lyrics_enabled:
+            try:
+                found = lyrics_library.search(db.engine, q)
+                lyric_matches = found["matches"]
+                searched_words = found["searched_words"]
+                corrections = found["corrections"]
+                skipped = found["skipped"]
+            except Exception as e:
+                print(f"[Lyrics] search failed: {e}")
+                flash("Lyrics search is unavailable right now. Showing a normal search instead.", "warning")
+            if lyric_matches:
+                flash("Songs with these words. Tap one to find it.", "success")
+            # Also run a normal search: Mail.ru often matches words that are in the title
             results = get_songs(q)
+            if not lyric_matches and not results:
+                flash("No songs found with these words. Try a different line, like the chorus.", "info")
+        elif q:
+            results = get_songs(q)
+            if mode == "lyrics" and not lyrics_enabled:
+                flash("The lyrics library is empty so far, so this searched song names only.", "info")
             if not results:
                 flash("No songs found. Try a different search term.", "info")
             else:
                 flash(f"Found {len(results)} song(s).", "success")
-    return render_template("search.html", results=results, q=q)
+    return render_template(
+        "search.html", results=results, q=q, mode=mode, lyric_matches=lyric_matches,
+        searched_words=searched_words, corrections=corrections, skipped=skipped,
+        hum_enabled=hum_recognition.is_configured(), lyrics_enabled=lyrics_enabled,
+    )
+
+
+# =========================
+# Hum to search
+# =========================
+HUM_MAX_BYTES = 2 * 1024 * 1024  # ~60 s of 16 kHz mono WAV; real clips are ~10 s
+HUM_DAILY_LIMIT = int(os.environ.get("HUM_DAILY_LIMIT", "30"))
+_hum_usage = {}  # (user_id, date) -> count; resets on restart, keeps paid API usage in check
+_hum_usage_lock = threading.Lock()
+
+
+@app.route("/api/hum", methods=["POST"])
+@login_required
+def api_hum():
+    """Identify a hummed/sung/whistled tune. Returns up to 5 guesses, best first."""
+    if not hum_recognition.is_configured():
+        return jsonify({"ok": False, "error": "Hum search is not set up yet (missing ACRCloud keys)."}), 503
+
+    audio = request.files.get("audio")
+    if not audio:
+        return jsonify({"ok": False, "error": "No recording received."}), 400
+    audio_bytes = audio.read(HUM_MAX_BYTES + 1)
+    if len(audio_bytes) > HUM_MAX_BYTES:
+        return jsonify({"ok": False, "error": "Recording is too long. Hum for about 10 seconds."}), 413
+    if len(audio_bytes) < 1000:
+        return jsonify({"ok": False, "error": "Recording is too short. Hold the button and hum for a few seconds."}), 400
+
+    key = (current_user.id, datetime.utcnow().date())
+    with _hum_usage_lock:
+        if _hum_usage.get(key, 0) >= HUM_DAILY_LIMIT:
+            return jsonify({"ok": False, "error": f"Daily limit of {HUM_DAILY_LIMIT} hum searches reached. Try again tomorrow."}), 429
+        _hum_usage[key] = _hum_usage.get(key, 0) + 1
+
+    try:
+        matches = hum_recognition.identify(audio_bytes)
+    except hum_recognition.HumRecognitionError as e:
+        print(f"[Hum] {e}")
+        return jsonify({"ok": False, "error": str(e)}), 502
+
+    return jsonify({"ok": True, "matches": matches})
 
 @app.route("/api/stream/<track_id>")
 @login_required
@@ -778,6 +848,9 @@ def api_add_track():
 
         db.session.add(PlaylistItem(playlist_id=playlist.id, track_id=track.id))
         db.session.commit()
+
+        # Grow the lyrics library: fetch this song's lyrics from LRCLIB in the background
+        lyrics_library.fetch_lyrics_in_background(app, db.engine, track.title, track.artist or "")
 
         # IMMEDIATE MATCHING: Check if other users have this track
         print(f"[Matching] User {current_user.id} added track {track.id}")
@@ -1596,7 +1669,44 @@ def api_flow_save():
 def init_db():
     """Initialize the database with all tables"""
     db.create_all()
+    lyrics_library.ensure_schema(db.engine)
     print("✅ Database initialized with all tables and indexes.")
+
+
+@app.cli.command("lyrics-seed")
+@click.argument("queries", nargs=-1, required=True)
+@click.option("--max", "max_songs", default=20, show_default=True, help="Songs to store per query.")
+def lyrics_seed(queries, max_songs):
+    """Load lyrics from LRCLIB for artists or songs, e.g.: flask --app app lyrics-seed "Аллегрова" "Кино" """
+    if not lyrics_library.ensure_schema(db.engine):
+        raise click.ClickException("The lyrics library needs PostgreSQL.")
+    for q in queries:
+        try:
+            added = lyrics_library.seed_from_lrclib(db.engine, q, max_songs)
+            print(f"{q}: {added} new song(s)")
+        except Exception as e:
+            print(f"{q}: failed ({e})")
+    print(f"Library now has {lyrics_library.song_count(db.engine, max_age=0):,} songs.")
+
+
+@app.cli.command("import-lyrics")
+@click.argument("sqlite_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--cyrillic-only", is_flag=True, help="Only songs whose lyrics contain Cyrillic letters.")
+@click.option("--limit", type=int, default=None, help="Stop after this many songs (for a trial run).")
+def import_lyrics(sqlite_path, cyrillic_only, limit):
+    """Import lyrics from an unpacked LRCLIB database dump (.sqlite3)."""
+    if not lyrics_library.ensure_schema(db.engine):
+        raise click.ClickException("The lyrics library needs PostgreSQL.")
+    added = lyrics_library.import_lrclib_dump(db.engine, sqlite_path, cyrillic_only=cyrillic_only, limit=limit)
+    print(f"Imported {added:,} new song(s). Library now has {lyrics_library.song_count(db.engine, max_age=0):,} songs.")
+
+
+@app.cli.command("lyrics-stats")
+def lyrics_stats():
+    """Show how many songs the lyrics library has."""
+    if not lyrics_library.ensure_schema(db.engine):
+        raise click.ClickException("The lyrics library needs PostgreSQL.")
+    print(f"Lyrics library: {lyrics_library.song_count(db.engine, max_age=0):,} songs.")
 
 @app.cli.command("drop-db")
 def drop_db():
@@ -1613,6 +1723,7 @@ def drop_db():
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()
+        lyrics_library.ensure_schema(db.engine)
     # In debug mode the reloader runs this file twice; start the matcher only in the serving process.
     if not DEBUG or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
         start_matcher_thread()

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome to Rhyth{% endblock %}
+
+{% block content %}
+<div class="row min-vh-75 align-items-center">
+    <div class="col-lg-6 mb-5 mb-lg-0">
+        <h1 class="display-3 fw-bold mb-4">Connect Through Music</h1>
+        <p class="lead mb-4">
+            Discover people who share your musical taste. Build your playlist, get matched with others who love the same songs, and start conversations.
+        </p>
+        <div class="d-flex gap-3">
+            <a href="{{ url_for('register') }}" class="btn btn-primary btn-lg">
+                <i class="bi bi-person-plus"></i> Get Started
+            </a>
+            <a href="{{ url_for('login') }}" class="btn btn-outline-primary btn-lg">
+                <i class="bi bi-box-arrow-in-right"></i> Login
+            </a>
+        </div>
+    </div>
+    
+    <div class="col-lg-6">
+        <div class="row g-3">
+            <div class="col-6">
+                <div class="card text-center p-4">
+                    <i class="bi bi-music-note-beamed display-1 text-primary mb-3"></i>
+                    <h5>Build Playlists</h5>
+                    <p class="text-muted small mb-0">Add your favorite songs</p>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="card text-center p-4">
+                    <i class="bi bi-people display-1 text-success mb-3"></i>
+                    <h5>Get Matched</h5>
+                    <p class="text-muted small mb-0">Find similar music lovers</p>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="card text-center p-4">
+                    <i class="bi bi-chat-dots display-1 text-info mb-3"></i>
+                    <h5>Start Chatting</h5>
+                    <p class="text-muted small mb-0">Connect and share</p>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="card text-center p-4">
+                    <i class="bi bi-headphones display-1 text-warning mb-3"></i>
+                    <h5>Listen Together</h5>
+                    <p class="text-muted small mb-0">Enjoy music socially</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-5 pt-5">
+    <div class="col-12 text-center">
+        <h2 class="h3 mb-4">How Rhyth Works</h2>
+    </div>
+    <div class="col-md-4 mb-4">
+        <div class="text-center">
+            <div class="badge bg-primary rounded-circle p-3 mb-3" style="width: 60px; height: 60px; font-size: 1.5rem;">
+                1
+            </div>
+            <h4>Create Your Profile</h4>
+            <p class="text-muted">Sign up and start building your music collection</p>
+        </div>
+    </div>
+    <div class="col-md-4 mb-4">
+        <div class="text-center">
+            <div class="badge bg-success rounded-circle p-3 mb-3" style="width: 60px; height: 60px; font-size: 1.5rem;">
+                2
+            </div>
+            <h4>Add Your Favorites</h4>
+            <p class="text-muted">Search and add songs that define your taste</p>
+        </div>
+    </div>
+    <div class="col-md-4 mb-4">
+        <div class="text-center">
+            <div class="badge bg-info rounded-circle p-3 mb-3" style="width: 60px; height: 60px; font-size: 1.5rem;">
+                3
+            </div>
+            <h4>Connect & Chat</h4>
+            <p class="text-muted">Get matched and message others with similar taste</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+
+{% block title %}Who's Online - Rhyth{% endblock %}
+
+{% block extra_css %}
+<style>
+    .online-user-card {
+        transition: all 0.3s ease;
+        border-left: 3px solid #198754;
+    }
+
+    .online-user-card:hover {
+        transform: translateX(5px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .user-avatar {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #0d6efd, #6610f2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        color: white;
+        font-weight: 600;
+    }
+
+    .online-status {
+        width: 12px;
+        height: 12px;
+        background-color: #198754;
+        border-radius: 50%;
+        border: 2px solid white;
+        position: absolute;
+        bottom: 2px;
+        right: 2px;
+        animation: pulse-status 2s infinite;
+    }
+
+    @keyframes pulse-status {
+        0%, 100% {
+            transform: scale(1);
+            opacity: 1;
+        }
+        50% {
+            transform: scale(1.2);
+            opacity: 0.8;
+        }
+    }
+
+    .now-playing {
+        background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+        border-radius: 8px;
+        padding: 0.75rem;
+        margin-top: 0.5rem;
+    }
+
+    .music-wave {
+        display: inline-flex;
+        gap: 2px;
+        align-items: center;
+        margin-right: 0.5rem;
+    }
+
+    .music-wave span {
+        width: 3px;
+        height: 12px;
+        background: #0d6efd;
+        border-radius: 2px;
+        animation: wave 1s ease-in-out infinite;
+    }
+
+    .music-wave span:nth-child(1) { animation-delay: 0s; }
+    .music-wave span:nth-child(2) { animation-delay: 0.2s; }
+    .music-wave span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes wave {
+        0%, 100% { height: 12px; }
+        50% { height: 20px; }
+    }
+
+    .last-seen-badge {
+        font-size: 0.75rem;
+        color: #6c757d;
+        background: #f8f9fa;
+        padding: 0.25rem 0.5rem;
+        border-radius: 6px;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 4rem 2rem;
+        color: #6c757d;
+    }
+
+    .empty-state i {
+        font-size: 4rem;
+        color: #dee2e6;
+        margin-bottom: 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="page-title">
+            <i class="bi bi-people"></i> Who's Online
+        </h1>
+        <p class="text-muted mb-4">See what other music lovers are listening to right now</p>
+    </div>
+</div>
+
+{% if online_users %}
+<div class="row g-3">
+    {% for user_data in online_users %}
+    <div class="col-12">
+        <div class="card online-user-card">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <!-- User Avatar -->
+                    <div class="position-relative me-3">
+                        <div class="user-avatar">
+                            {{ user_data.user.display_name[0].upper() }}
+                        </div>
+                        <div class="online-status"></div>
+                    </div>
+
+                    <!-- User Info -->
+                    <div class="flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h5 class="mb-1">{{ user_data.user.display_name }}</h5>
+                                <span class="last-seen-badge">
+                                    <i class="bi bi-clock"></i> {{ user_data.last_seen }}
+                                </span>
+                            </div>
+                            {% if user_data.user.id != current_user.id %}
+                            <div>
+                                <a href="{{ url_for('user_profile', user_id=user_data.user.id) }}" 
+                                   class="btn btn-sm btn-outline-primary me-1">
+                                    <i class="bi bi-person"></i> Profile
+                                </a>
+                                {% if is_following(current_user.id, user_data.user.id) %}
+                                <button class="btn btn-sm btn-outline-secondary" onclick="unfollowUser({{ user_data.user.id }})">
+                                    <i class="bi bi-check2"></i> Following
+                                </button>
+                                {% else %}
+                                <button class="btn btn-sm btn-primary" onclick="followUser({{ user_data.user.id }})">
+                                    <i class="bi bi-person-plus"></i> Follow
+                                </button>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Now Playing -->
+                        {% if user_data.is_playing and user_data.track %}
+                        <div class="now-playing">
+                            <div class="d-flex align-items-center">
+                                <div class="music-wave">
+                                    <span></span>
+                                    <span></span>
+                                    <span></span>
+                                </div>
+                                <div>
+                                    <small class="text-muted d-block">Now listening to:</small>
+                                    <strong>{{ user_data.track.title }}</strong>
+                                    {% if user_data.track.artist %}
+                                    <span class="text-muted">by {{ user_data.track.artist }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <!-- Audio Player -->
+                            {% if user_data.track.stream_url %}
+                            <audio controls class="w-100 mt-2" style="height: 32px;">
+                                <source src="{{ user_data.track.stream_url }}" type="audio/mpeg">
+                            </audio>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <div class="text-muted mt-2">
+                            <small><i class="bi bi-music-note"></i> Browsing music...</small>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Auto Refresh Notice -->
+<div class="alert alert-info mt-4">
+    <i class="bi bi-info-circle"></i> This page automatically refreshes every 30 seconds to show the latest activity.
+</div>
+
+{% else %}
+<!-- Empty State -->
+<div class="empty-state">
+    <i class="bi bi-music-note-list"></i>
+    <h3>No one is online right now</h3>
+    <p class="text-muted">Be the first to start listening to music!</p>
+    <a href="{{ url_for('search') }}" class="btn btn-primary mt-3">
+        <i class="bi bi-search"></i> Search for Music
+    </a>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Auto-refresh the page every 30 seconds
+    setTimeout(function() {
+        location.reload();
+    }, 30000);
+
+    // Pause other players when one starts
+    document.addEventListener('DOMContentLoaded', function() {
+        const allPlayers = document.querySelectorAll('audio');
+
+        allPlayers.forEach(player => {
+            player.addEventListener('play', function() {
+                allPlayers.forEach(otherPlayer => {
+                    if (otherPlayer !== player && !otherPlayer.paused) {
+                        otherPlayer.pause();
+                    }
+                });
+            });
+        });
+    });
+
+    // Follow/Unfollow functions
+    async function followUser(userId) {
+        try {
+            const response = await fetch(`/api/follow/${userId}`, { method: 'POST' });
+            const data = await response.json();
+            
+            if (data.ok) {
+                location.reload();
+            } else {
+                alert(data.error || 'Failed to follow user');
+            }
+        } catch (error) {
+            console.error('Error following user:', error);
+            alert('Failed to follow user');
+        }
+    }
+
+    async function unfollowUser(userId) {
+        try {
+            const response = await fetch(`/api/unfollow/${userId}`, { method: 'POST' });
+            const data = await response.json();
+            
+            if (data.ok) {
+                location.reload();
+            } else {
+                alert(data.error || 'Failed to unfollow user');
+            }
+        } catch (error) {
+            console.error('Error unfollowing user:', error);
+            alert('Failed to unfollow user');
+        }
+    }
+
+    function is_following(followerId, followedId) {
+        // This would need to be implemented with an API call
+        return false;
+    }
+</script>
+{% endblock %}

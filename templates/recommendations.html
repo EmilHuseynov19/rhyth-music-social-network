@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Discover - Music Recommendations - Rhyth{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h1 class="page-title mb-4">
+        <i class="bi bi-compass"></i> Discover New Music
+    </h1>
+
+    <p class="text-muted mb-4">
+        <i class="bi bi-lightbulb"></i> 
+        Personalized recommendations based on your listening history and users with similar taste
+    </p>
+
+    {% if not recommendations %}
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle"></i>
+        No recommendations yet. Start adding songs to your playlist to get personalized suggestions!
+    </div>
+    {% else %}
+    <div class="row">
+        {% for track in recommendations %}
+        <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card h-100 music-card">
+                <div class="card-body">
+                    <div class="d-flex align-items-start mb-3">
+                        <div class="bg-primary bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center me-3" 
+                             style="width: 60px; height: 60px; min-width: 60px;">
+                            <i class="bi bi-music-note-beamed text-primary" style="font-size: 1.5rem;"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <h6 class="card-title mb-1">{{ track.title }}</h6>
+                            <p class="card-text text-muted small mb-0">{{ track.artist or 'Unknown Artist' }}</p>
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-primary btn-sm" 
+                                onclick="playTrack({{ track.id }}, '{{ track.title }}', '{{ track.artist or '' }}', '{{ track.stream_url or '' }}')">
+                            <i class="bi bi-play-fill"></i> Play Now
+                        </button>
+                        <button class="btn btn-outline-primary btn-sm" 
+                                onclick="addToPlaylistFromRecs({{ track.id }}, '{{ track.title }}', '{{ track.artist or '' }}', '{{ track.stream_url or '' }}')">
+                            <i class="bi bi-plus-circle"></i> Add to Playlist
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="text-center mt-4">
+        <button class="btn btn-outline-primary" onclick="loadMoreRecommendations()">
+            <i class="bi bi-arrow-repeat"></i> Load More Recommendations
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function playTrack(id, title, artist, streamUrl) {
+    if (typeof window.playInGlobalPlayer === 'function') {
+        window.playInGlobalPlayer({
+            id: id,
+            title: title,
+            artist: artist,
+            streamUrl: streamUrl
+        });
+    } else {
+        alert('Player not available');
+    }
+}
+
+async function addToPlaylistFromRecs(trackId, title, artist, streamUrl) {
+    try {
+        const response = await fetch('/api/add_track', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                external_id: trackId,
+                title: title,
+                artist: artist,
+                stream_url: streamUrl,
+                track_id: trackId
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.ok) {
+            // Notify global player
+            window.dispatchEvent(new Event('playlistUpdated'));
+            
+            // Show success message
+            const btn = event.target.closest('button');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-check2"></i> Added!';
+            btn.classList.remove('btn-outline-primary');
+            btn.classList.add('btn-success');
+            
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+                btn.classList.remove('btn-success');
+                btn.classList.add('btn-outline-primary');
+            }, 2000);
+        }
+    } catch (error) {
+        console.error('Error adding track:', error);
+        alert('Failed to add track to playlist');
+    }
+}
+
+async function loadMoreRecommendations() {
+    location.reload();
+}
+</script>
+
+<style>
+.music-card {
+    transition: all 0.3s ease;
+}
+
+.music-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+}
+</style>
+{% endblock %}

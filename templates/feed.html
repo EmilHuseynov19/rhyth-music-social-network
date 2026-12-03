@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+
+{% block title %}Activity Feed - Rhyth{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <!-- Main Feed -->
+        <div class="col-lg-8">
+            <h1 class="page-title mb-4">
+                <i class="bi bi-newspaper"></i> Activity Feed
+            </h1>
+
+            {% if not activities %}
+            <div class="alert alert-info">
+                <i class="bi bi-info-circle"></i>
+                No activity yet. Follow other users to see what they're listening to!
+            </div>
+            {% else %}
+            <div class="activity-feed">
+                {% for item in activities %}
+                <div class="card mb-3 activity-item">
+                    <div class="card-body">
+                        <div class="d-flex align-items-start">
+                            <!-- User Avatar -->
+                            <div class="me-3">
+                                <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" 
+                                     style="width: 50px; height: 50px; font-size: 1.5rem; font-weight: 600;">
+                                    {{ item.user.display_name[0].upper() }}
+                                </div>
+                            </div>
+
+                            <!-- Activity Content -->
+                            <div class="flex-grow-1">
+                                <!-- Header -->
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <a href="{{ url_for('user_profile', user_id=item.user.id) }}" 
+                                           class="text-decoration-none fw-bold">
+                                            {{ item.user.display_name }}
+                                        </a>
+                                        
+                                        {% if item.activity.action_type == 'listen' %}
+                                            <span class="text-muted">started listening to</span>
+                                        {% elif item.activity.action_type == 'add_playlist' %}
+                                            <span class="text-muted">added to playlist</span>
+                                        {% elif item.activity.action_type == 'follow' %}
+                                            <span class="text-muted">started following</span>
+                                        {% elif item.activity.action_type == 'create_playlist' %}
+                                            <span class="text-muted">created playlist</span>
+                                        {% endif %}
+
+                                        {% if item.track %}
+                                            <strong>{{ item.track.title }}</strong>
+                                            {% if item.track.artist %}by {{ item.track.artist }}{% endif %}
+                                        {% endif %}
+
+                                        {% if item.target_user %}
+                                            <a href="{{ url_for('user_profile', user_id=item.target_user.id) }}" 
+                                               class="text-decoration-none fw-bold">
+                                                {{ item.target_user.display_name }}
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                    <small class="text-muted">
+                                        {{ item.activity.created_at.strftime('%b %d, %Y at %I:%M %p') }}
+                                    </small>
+                                </div>
+
+                                <!-- Track Preview (if applicable) -->
+                                {% if item.track %}
+                                <div class="mt-3 p-3 bg-light rounded">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-music-note-beamed text-primary me-3" style="font-size: 2rem;"></i>
+                                        <div class="flex-grow-1">
+                                            <div class="fw-bold">{{ item.track.title }}</div>
+                                            <div class="text-muted">{{ item.track.artist or 'Unknown Artist' }}</div>
+                                        </div>
+                                        <button class="btn btn-sm btn-outline-primary" 
+                                                onclick="playTrack({{ item.track.id }}, '{{ item.track.title }}', '{{ item.track.artist or '' }}', '{{ item.track.stream_url or '' }}')">
+                                            <i class="bi bi-play-fill"></i> Play
+                                        </button>
+                                    </div>
+                                </div>
+                                {% endif %}
+
+                                <!-- Follow Button (if not following and not self) -->
+                                {% if item.activity.action_type == 'follow' and item.target_user and item.target_user.id != current_user.id %}
+                                <div class="mt-2">
+                                    {% if is_following(current_user.id, item.target_user.id) %}
+                                    <button class="btn btn-sm btn-outline-secondary" 
+                                            onclick="unfollowUser({{ item.target_user.id }})">
+                                        <i class="bi bi-check2"></i> Following
+                                    </button>
+                                    {% else %}
+                                    <button class="btn btn-sm btn-primary" 
+                                            onclick="followUser({{ item.target_user.id }})">
+                                        <i class="bi bi-person-plus"></i> Follow
+                                    </button>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Sidebar -->
+        <div class="col-lg-4">
+            <!-- Follow Stats -->
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="bi bi-people"></i> Your Network
+                    </h5>
+                    <div class="d-flex justify-content-around text-center">
+                        <div>
+                            <div class="h3 mb-0">{{ following_count }}</div>
+                            <div class="text-muted small">Following</div>
+                        </div>
+                        <div class="vr"></div>
+                        <div>
+                            <div class="h3 mb-0">{{ followers_count }}</div>
+                            <div class="text-muted small">Followers</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Follow Suggestions -->
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="bi bi-person-plus"></i> Who to Follow
+                    </h5>
+                    {% if suggested_users %}
+                    <div class="list-group list-group-flush">
+                        {% for user in suggested_users[:10] %}
+                        {% if user.id != current_user.id %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center px-0">
+                            <div class="d-flex align-items-center">
+                                <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center me-2" 
+                                     style="width: 35px; height: 35px; font-size: 1rem; font-weight: 600;">
+                                    {{ user.display_name[0].upper() }}
+                                </div>
+                                <div>
+                                    <div class="fw-bold small">{{ user.display_name }}</div>
+                                    <div class="text-muted small" style="font-size: 0.75rem;">{{ user.email }}</div>
+                                </div>
+                            </div>
+                            {% if is_following(current_user.id, user.id) %}
+                            <button class="btn btn-sm btn-outline-secondary" onclick="unfollowUser({{ user.id }})">
+                                <i class="bi bi-check2"></i>
+                            </button>
+                            {% else %}
+                            <button class="btn btn-sm btn-primary" onclick="followUser({{ user.id }})">
+                                <i class="bi bi-person-plus"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted small mb-0">No suggestions available</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Follow/Unfollow functions
+async function followUser(userId) {
+    try {
+        const response = await fetch(`/api/follow/${userId}`, { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.ok) {
+            location.reload();
+        } else {
+            alert(data.error || 'Failed to follow user');
+        }
+    } catch (error) {
+        console.error('Error following user:', error);
+        alert('Failed to follow user');
+    }
+}
+
+async function unfollowUser(userId) {
+    try {
+        const response = await fetch(`/api/unfollow/${userId}`, { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.ok) {
+            location.reload();
+        } else {
+            alert(data.error || 'Failed to unfollow user');
+        }
+    } catch (error) {
+        console.error('Error unfollowing user:', error);
+        alert('Failed to unfollow user');
+    }
+}
+
+function is_following(followerId, followedId) {
+    // This would need to be implemented with an API call
+    return false;
+}
+
+// Play track in global player
+function playTrack(id, title, artist, streamUrl) {
+    if (typeof window.playInGlobalPlayer === 'function') {
+        window.playInGlobalPlayer({
+            id: id,
+            title: title,
+            artist: artist,
+            streamUrl: streamUrl
+        });
+    } else {
+        alert('Player not available');
+    }
+}
+</script>
+
+<style>
+.activity-feed .activity-item {
+    transition: all 0.3s ease;
+    border-left: 3px solid transparent;
+}
+
+.activity-feed .activity-item:hover {
+    border-left-color: #0d6efd;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+</style>
+{% endblock %}

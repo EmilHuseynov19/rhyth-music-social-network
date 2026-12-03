@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+
+{% block title %}Home - Rhyth{% endblock %}
+
+{% block content %}
+<div class="row mb-5">
+    <div class="col-12 text-center">
+        <h1 class="page-title display-4">Welcome to Rhyth, {{ current_user.display_name }}!</h1>
+        <p class="lead text-muted">Discover music and connect with people who share your taste</p>
+    </div>
+</div>
+
+<!-- Featured Music Section -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h4 mb-0">
+                <i class="bi bi-fire text-danger"></i> Discover Music
+            </h2>
+            <a href="{{ url_for('search') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-search"></i> Search More
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-5">
+    {% if random_tracks %}
+        {% for track in random_tracks %}
+        <div class="col-lg-3 col-md-4 col-sm-6 fade-in">
+            <div class="card music-card">
+                <div class="album-placeholder">
+                    <i class="bi bi-music-note"></i>
+                </div>
+                <div class="card-body">
+                    <h6 class="card-title mb-1 text-truncate" title="{{ track.title if track.title else 'Unknown Title' }}">
+                        {{ track.title if track.title else 'Unknown Title' }}
+                    </h6>
+                    <p class="card-text text-muted small mb-2 text-truncate">
+                        {{ track.artist if track.artist else 'Unknown Artist' }}
+                    </p>
+                    
+                    {% if track.stream_url and track.stream_url.strip() %}
+                        <button class="btn btn-success btn-sm w-100 mb-2 play-now-btn"
+                                data-track-id="{{ track.id }}"
+                                data-title="{{ track.title }}"
+                                data-artist="{{ track.artist if track.artist else '' }}">
+                            <i class="bi bi-play-fill"></i> Play Now
+                        </button>
+                    {% else %}
+                        <div class="alert alert-sm alert-warning mb-2 p-2 small text-center">
+                            <i class="bi bi-exclamation-triangle"></i> Audio preview unavailable
+                        </div>
+                    {% endif %}
+
+                    <button class="btn btn-outline-primary btn-sm w-100 add-to-playlist-btn"
+                            data-track-id="{{ track.id }}"
+                            data-title="{{ track.title }}"
+                            data-artist="{{ track.artist if track.artist else '' }}">
+                        <i class="bi bi-plus-circle"></i> Add to Playlist
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="alert alert-info text-center">
+                <i class="bi bi-info-circle"></i> No tracks available yet. Use the search to find your favorite music!
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Quick Stats Section -->
+<div class="row mb-4">
+    <div class="col-md-4 mb-3">
+        <div class="card text-center">
+            <div class="card-body py-4">
+                <i class="bi bi-music-note-list display-4 text-primary mb-2"></i>
+                <h5 class="card-title">Your Playlist</h5>
+                <p class="card-text text-muted">Build your music collection</p>
+                <a href="{{ url_for('playlist') }}" class="btn btn-outline-primary">View Playlist</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4 mb-3">
+        <div class="card text-center">
+            <div class="card-body py-4">
+                <i class="bi bi-search display-4 text-success mb-2"></i>
+                <h5 class="card-title">Search Music</h5>
+                <p class="card-text text-muted">Find your favorite songs</p>
+                <a href="{{ url_for('search') }}" class="btn btn-outline-success">Start Searching</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4 mb-3">
+        <div class="card text-center">
+            <div class="card-body py-4">
+                <i class="bi bi-people display-4 text-info mb-2"></i>
+                <h5 class="card-title">Connect</h5>
+                <p class="card-text text-muted">Find people with similar taste</p>
+                <a href="{{ url_for('messages') }}" class="btn btn-outline-info">View Matches</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- How It Works Section -->
+<div class="row mb-5">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body p-4">
+                <h3 class="card-title mb-4">
+                    <i class="bi bi-lightbulb"></i> How It Works
+                </h3>
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <div class="d-flex align-items-start">
+                            <div class="badge bg-primary rounded-circle p-2 me-3" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
+                                1
+                            </div>
+                            <div>
+                                <h5>Search & Add Music</h5>
+                                <p class="text-muted mb-0">Find your favorite songs and add them to your playlist</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <div class="d-flex align-items-start">
+                            <div class="badge bg-success rounded-circle p-2 me-3" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
+                                2
+                            </div>
+                            <div>
+                                <h5>Get Matched</h5>
+                                <p class="text-muted mb-0">We find people who have added the same songs</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <div class="d-flex align-items-start">
+                            <div class="badge bg-info rounded-circle p-2 me-3" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
+                                3
+                            </div>
+                            <div>
+                                <h5>Start Chatting</h5>
+                                <p class="card-text text-muted mb-0">Connect through messages and share your music taste</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Use event delegation to handle all buttons
+document.addEventListener('DOMContentLoaded', function() {
+    document.body.addEventListener('click', function(e) {
+        // Handle "Play Now" button
+        const playBtn = e.target.closest('.play-now-btn');
+        if (playBtn) {
+            e.preventDefault();
+            const trackId = playBtn.getAttribute('data-track-id');
+            const title = playBtn.getAttribute('data-title');
+            const artist = playBtn.getAttribute('data-artist');
+            
+            console.log('Play Now clicked:', {trackId, title, artist});
+
+            if (!trackId) {
+                console.error('No trackId found!');
+                playBtn.innerHTML = '<i class="bi bi-x-circle"></i> Error: No track ID';
+                return;
+            }
+
+            // Fetch stream URL from API
+            fetch(`/api/stream/${trackId}`)
+                .then(resp => resp.json())
+                .then(data => {
+                    if (data.ok && data.stream_url) {
+                        addToPlaylist(playBtn, trackId, title, artist, data.stream_url, trackId, true);
+                    } else {
+                        throw new Error('Stream URL not available');
+                    }
+                })
+                .catch(err => {
+                    console.error('Error:', err);
+                    playBtn.innerHTML = '<i class="bi bi-x-circle"></i> Failed';
+                    playBtn.classList.add('btn-danger');
+                    setTimeout(() => {
+                        playBtn.innerHTML = '<i class="bi bi-play-fill"></i> Play Now';
+                        playBtn.classList.remove('btn-danger');
+                    }, 2000);
+                });
+            return;
+        }
+
+        // Handle "Add to Playlist" button
+        const addBtn = e.target.closest('.add-to-playlist-btn');
+        if (addBtn) {
+            e.preventDefault();
+            const trackId = addBtn.getAttribute('data-track-id');
+            const title = addBtn.getAttribute('data-title');
+            const artist = addBtn.getAttribute('data-artist');
+            
+            console.log('Add to Playlist clicked:', {trackId, title, artist});
+
+            if (!trackId) {
+                console.error('No trackId found!');
+                addBtn.innerHTML = '<i class="bi bi-x-circle"></i> Error: No track ID';
+                return;
+            }
+            
+            // Fetch stream URL from API
+            fetch(`/api/stream/${trackId}`)
+                .then(resp => resp.json())
+                .then(data => {
+                    if (data.ok && data.stream_url) {
+                        addToPlaylist(addBtn, trackId, title, artist, data.stream_url, trackId, false);
+                    } else {
+                        throw new Error('Stream URL not available');
+                    }
+                })
+                .catch(err => {
+                    console.error('Error:', err);
+                    addBtn.innerHTML = '<i class="bi bi-x-circle"></i> Failed';
+                    addBtn.classList.add('btn-danger');
+                    setTimeout(() => {
+                        addBtn.innerHTML = '<i class="bi bi-plus-circle"></i> Add to Playlist';
+                        addBtn.classList.remove('btn-danger');
+                    }, 2000);
+                });
+            return;
+        }
+    });
+});
+
+async function addToPlaylist(btn, externalId, title, artist, streamUrl, trackId, autoPlay = false) {
+    const originalText = btn.innerHTML;
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Adding...';
+
+    try {
+        const resp = await fetch("{{ url_for('api_add_track') }}", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                external_id: externalId,
+                title: title,
+                artist: artist,
+                stream_url: streamUrl,
+                source_url: null
+            })
+        });
+
+        const data = await resp.json();
+
+        if (data.ok) {
+            btn.innerHTML = '<i class="bi bi-check-circle"></i> Added!';
+            btn.classList.remove('btn-primary', 'btn-outline-primary');
+            btn.classList.add('btn-success');
+
+            // Notify global player to reload playlist
+            window.dispatchEvent(new Event('playlistUpdated'));
+
+            // If autoPlay, play in global player
+            if (autoPlay && typeof window.playInGlobalPlayer === 'function') {
+                // Wait for playlist to update, then play
+                setTimeout(() => {
+                    window.playInGlobalPlayer({
+                        id: data.track_id || trackId,
+                        title: title,
+                        artist: artist || 'Unknown Artist',
+                        streamUrl: streamUrl
+                    });
+                }, 500);
+            }
+
+            if (data.already) {
+                setTimeout(() => {
+                    btn.innerHTML = '<i class="bi bi-check-circle"></i> Already in Playlist';
+                }, 1000);
+            } else {
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                    btn.classList.remove('btn-success');
+                    btn.classList.add('btn-primary', 'btn-outline-primary');
+                }, 2000);
+            }
+        } else {
+            throw new Error(data.error || 'Failed to add track');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        btn.innerHTML = '<i class="bi bi-x-circle"></i> Failed';
+        btn.classList.remove('btn-primary', 'btn-outline-primary');
+        btn.classList.add('btn-danger');
+
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+            btn.classList.remove('btn-danger');
+            btn.classList.add('btn-primary', 'btn-outline-primary');
+        }, 2000);
+    }
+}
+
+// Auto-play functionality
+function playNextTrack(currentIndex) {
+    const allPlayers = document.querySelectorAll('.music-player');
+    const nextIndex = currentIndex + 1;
+
+    if (nextIndex < allPlayers.length) {
+        const nextPlayer = allPlayers[nextIndex];
+        // Scroll to next track
+        nextPlayer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        // Play next track after a short delay
+        setTimeout(() => {
+            nextPlayer.play().catch(err => {
+                console.log('Auto-play blocked or failed:', err);
+            });
+        }, 500);
+    }
+}
+
+// Update user activity when playing a song
+async function updateActivity(trackId) {
+    try {
+        await fetch('{{ url_for("api_update_activity") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ track_id: trackId })
+        });
+        console.log('[Activity] Updated: now playing track', trackId);
+    } catch (error) {
+        console.error('[Activity] Error updating:', error);
+    }
+}
+
+// Pause other players when one starts playing and update activity
+document.addEventListener('DOMContentLoaded', function() {
+    const allPlayers = document.querySelectorAll('.music-player');
+
+    allPlayers.forEach(player => {
+        player.addEventListener('play', function() {
+            // Pause other players
+            allPlayers.forEach(otherPlayer => {
+                if (otherPlayer !== player && !otherPlayer.paused) {
+                    otherPlayer.pause();
+                }
+            });
+
+            // Update user activity
+            const trackId = player.getAttribute('data-track-id');
+            if (trackId) {
+                updateActivity(trackId);
+            }
+        });
+
+        // Clear activity when paused
+        player.addEventListener('pause', function() {
+            // Only clear if no other players are playing
+            const anyPlaying = Array.from(allPlayers).some(p => !p.paused);
+            if (!anyPlaying) {
+                updateActivity(null);
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+
+{% block title %}My Playlist - Rhyth{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="page-title">
+            <i class="bi bi-music-note-list"></i> My Playlist
+        </h1>
+    </div>
+</div>
+
+{% if items %}
+<div class="row g-4 mb-4">
+    {% for item, track in items %}
+    <div class="col-lg-3 col-md-4 col-sm-6 fade-in" id="track-card-{{ track.id }}">
+        <div class="card music-card h-100">
+            <div class="album-placeholder">
+                <i class="bi bi-music-note"></i>
+            </div>
+            <div class="card-body">
+                <h6 class="card-title mb-1 text-truncate" title="{{ track.title }}">
+                    {{ track.title }}
+                </h6>
+                <p class="card-text text-muted small mb-2 text-truncate">
+                    {{ track.artist if track.artist else 'Unknown Artist' }}
+                </p>
+                
+                {% if track.stream_url and track.stream_url.strip() %}
+                    <audio controls class="w-100 mb-2 playlist-player"
+                           data-track-index="{{ loop.index0 }}"
+                           data-track-id="{{ track.id }}"
+                           data-stream-endpoint="/api/stream/{{ track.id }}"
+                           onError="this.style.display='none'"
+                           onended="playNextInPlaylist({{ loop.index0 }})">
+                        <source src="" type="audio/mpeg">
+                        Your browser does not support the audio element.
+                    </audio>
+                {% else %}
+                    <div class="alert alert-sm alert-warning mb-2 p-2 small text-center">
+                        <i class="bi bi-exclamation-triangle"></i> Audio unavailable
+                    </div>
+                {% endif %}
+                
+                <button class="btn btn-outline-danger btn-sm w-100" 
+                        onclick="removeFromPlaylist({{ track.id }})">
+                    <i class="bi bi-trash"></i> Remove
+                </button>
+                
+                <div class="text-muted small mt-2 text-center">
+                    <i class="bi bi-calendar-event"></i> 
+                    Added {{ item.added_at.strftime('%b %d, %Y') }}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if pagination.pages > 1 %}
+<nav aria-label="Playlist pagination">
+    <ul class="pagination justify-content-center">
+        {% if pagination.has_prev %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('playlist', page=pagination.prev_num) }}">
+                    <i class="bi bi-chevron-left"></i> Previous
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link">
+                    <i class="bi bi-chevron-left"></i> Previous
+                </span>
+            </li>
+        {% endif %}
+        
+        {% for p in range(1, pagination.pages + 1) %}
+            <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                <a class="page-link" href="{{ url_for('playlist', page=p) }}">{{ p }}</a>
+            </li>
+        {% endfor %}
+        
+        {% if pagination.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('playlist', page=pagination.next_num) }}">
+                    Next <i class="bi bi-chevron-right"></i>
+                </a>
+            </li>
+        {% else %}
+            <li class="page-item disabled">
+                <span class="page-link">
+                    Next <i class="bi bi-chevron-right"></i>
+                </span>
+            </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="row">
+    <div class="col-lg-8 mx-auto">
+        <div class="card text-center">
+            <div class="card-body py-5">
+                <i class="bi bi-music-note-list display-1 text-muted mb-3"></i>
+                <h3 class="card-title">Your playlist is empty</h3>
+                <p class="card-text text-muted mb-4">
+                    Start building your music collection to get matched with others who share your taste!
+                </p>
+                <a href="{{ url_for('search') }}" class="btn btn-primary">
+                    <i class="bi bi-search"></i> Search for Music
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+async function removeFromPlaylist(trackId) {
+    if (!confirm("Remove this track from your playlist?")) return;
+
+    const card = document.getElementById("track-card-" + trackId);
+
+    // Add fade out animation
+    if (card) {
+        card.style.transition = 'all 0.4s ease';
+        card.style.opacity = '0';
+        card.style.transform = 'scale(0.8)';
+    }
+
+    try {
+        const resp = await fetch("{{ url_for('api_remove_track') }}", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ track_id: trackId })
+        });
+
+        const data = await resp.json();
+
+        if (data.ok) {
+            setTimeout(() => {
+                if (card) card.remove();
+
+                // Reload if page is now empty
+                const remainingCards = document.querySelectorAll('[id^="track-card-"]').length;
+                if (remainingCards === 0) {
+                    location.reload();
+                }
+            }, 400);
+        } else {
+            throw new Error(data.error || 'Failed to remove track');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+
+        // Restore card if failed
+        if (card) {
+            card.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        }
+
+        alert("Failed to remove track: " + error.message);
+    }
+}
+
+// Auto-play functionality for playlist
+function playNextInPlaylist(currentIndex) {
+    const allPlayers = document.querySelectorAll('.playlist-player');
+    const nextIndex = currentIndex + 1;
+
+    if (nextIndex < allPlayers.length) {
+        const nextPlayer = allPlayers[nextIndex];
+        // Scroll to next track
+        nextPlayer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        // Play next track after a short delay
+        setTimeout(() => {
+            nextPlayer.play().catch(err => {
+                console.log('Auto-play blocked or failed:', err);
+            });
+        }, 500);
+    }
+}
+
+// Pause other players when one starts playing
+document.addEventListener('DOMContentLoaded', function() {
+    const allPlayers = document.querySelectorAll('.playlist-player');
+
+    // Load stream URLs for all audio players
+    allPlayers.forEach(player => {
+        const trackId = player.dataset.trackId;
+        const source = player.querySelector('source');
+
+        if (trackId && source) {
+            // Fetch stream URL from proxy endpoint (returns JSON now)
+            fetch(`/api/stream/${trackId}`)
+                .then(resp => resp.json())
+                .then(data => {
+                    if (data.ok && data.stream_url) {
+                        source.src = data.stream_url;
+                        player.load();
+                        console.log(`[Playlist] Loaded stream for track ${trackId}`);
+                    } else {
+                        console.error(`[Playlist] No stream URL for track ${trackId}`);
+                    }
+                })
+                .catch(err => console.error('Error loading stream:', err));
+        }
+
+        player.addEventListener('play', function() {
+            allPlayers.forEach(otherPlayer => {
+                if (otherPlayer !== player && !otherPlayer.paused) {
+                    otherPlayer.pause();
+                }
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

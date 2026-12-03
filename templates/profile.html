@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}{{ user.display_name }} - Profile - Rhyth{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Profile Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-2 text-center">
+                            <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mx-auto" 
+                                 style="width: 100px; height: 100px; font-size: 3rem; font-weight: 600;">
+                                {{ user.display_name[0].upper() }}
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <h2 class="mb-1">{{ user.display_name }}</h2>
+                            <p class="text-muted mb-2">{{ user.email }}</p>
+                            <p class="text-muted small">
+                                <i class="bi bi-calendar"></i> 
+                                Member since {{ user.created_at.strftime('%B %Y') }}
+                            </p>
+                        </div>
+                        <div class="col-md-3 text-center">
+                            {% if user.id != current_user.id %}
+                                {% if is_following %}
+                                <button class="btn btn-outline-secondary btn-lg" onclick="unfollowUser({{ user.id }})">
+                                    <i class="bi bi-check2"></i> Following
+                                </button>
+                                {% else %}
+                                <button class="btn btn-primary btn-lg" onclick="followUser({{ user.id }})">
+                                    <i class="bi bi-person-plus"></i> Follow
+                                </button>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <div class="h3 mb-0">{{ followers_count }}</div>
+                    <div class="text-muted">Followers</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <div class="h3 mb-0">{{ following_count }}</div>
+                    <div class="text-muted">Following</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <div class="h3 mb-0">{{ stats.total_tracks_played }}</div>
+                    <div class="text-muted">Tracks Played</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <div class="h3 mb-0">{{ (stats.total_listening_time / 60)|round(1) }}</div>
+                    <div class="text-muted">Hours Listened</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Music Taste Profile -->
+        <div class="col-lg-6 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="bi bi-graph-up"></i> Music Taste Profile
+                    </h5>
+                    
+                    {% if stats.favorite_artist %}
+                    <div class="mb-3">
+                        <label class="text-muted small">Favorite Artist</label>
+                        <div class="fw-bold">{{ stats.favorite_artist }}</div>
+                    </div>
+                    {% endif %}
+
+                    {% if stats.top_mood %}
+                    <div class="mb-3">
+                        <label class="text-muted small">Top Mood</label>
+                        <div>
+                            <span class="badge bg-primary">{{ stats.top_mood }}</span>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if stats.top_energy_level %}
+                    <div class="mb-3">
+                        <label class="text-muted small">Energy Level</label>
+                        <div>
+                            <div class="progress" style="height: 10px;">
+                                <div class="progress-bar" role="progressbar" 
+                                     style="width: {{ (stats.top_energy_level / 10) * 100 }}%">
+                                </div>
+                            </div>
+                            <small class="text-muted">{{ stats.top_energy_level }}/10</small>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="col-lg-6 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="bi bi-clock-history"></i> Recent Activity
+                    </h5>
+                    
+                    {% if recent_activities %}
+                    <div class="list-group list-group-flush">
+                        {% for activity in recent_activities[:5] %}
+                        <div class="list-group-item px-0">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    {% if activity.action_type == 'listen' %}
+                                        <i class="bi bi-music-note text-primary"></i>
+                                    {% elif activity.action_type == 'add_playlist' %}
+                                        <i class="bi bi-plus-circle text-success"></i>
+                                    {% elif activity.action_type == 'follow' %}
+                                        <i class="bi bi-person-plus text-info"></i>
+                                    {% endif %}
+                                    <span class="ms-2">{{ activity.action_type|replace('_', ' ')|title }}</span>
+                                </div>
+                                <small class="text-muted">
+                                    {{ activity.created_at.strftime('%b %d, %H:%M') }}
+                                </small>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">No recent activity</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Playlists -->
+    {% if playlists %}
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="bi bi-music-note-list"></i> Playlists
+                    </h5>
+                    <div class="row">
+                        {% for playlist in playlists %}
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <h6 class="card-title">{{ playlist.name }}</h6>
+                                    <p class="card-text text-muted small">
+                                        <i class="bi bi-music-note-beamed"></i> 
+                                        {{ playlist.items.count() }} tracks
+                                    </p>
+                                    <small class="text-muted">
+                                        Created {{ playlist.created_at.strftime('%b %d, %Y') }}
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+async function followUser(userId) {
+    try {
+        const response = await fetch(`/api/follow/${userId}`, { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.ok) {
+            location.reload();
+        }
+    } catch (error) {
+        console.error('Error following user:', error);
+    }
+}
+
+async function unfollowUser(userId) {
+    try {
+        const response = await fetch(`/api/unfollow/${userId}`, { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.ok) {
+            location.reload();
+        }
+    } catch (error) {
+        console.error('Error unfollowing user:', error);
+    }
+}
+</script>
+{% endblock %}

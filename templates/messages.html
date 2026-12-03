@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Messages - Rhyth{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="page-title">
+            <i class="bi bi-chat-dots"></i> Messages
+        </h1>
+    </div>
+</div>
+
+{% if threads %}
+<div class="row">
+    <div class="col-lg-8 mx-auto">
+        <div class="list-group">
+            {% for t, other, last in threads %}
+            <a href="{{ url_for('thread', thread_id=t.id) }}" 
+               class="list-group-item list-group-item-action fade-in">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="flex-grow-1">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="bi bi-person-circle text-primary me-2" style="font-size: 2rem;"></i>
+                            <div>
+                                <h6 class="mb-0">{{ other.display_name }}</h6>
+                                <small class="text-muted">@{{ other.display_name|lower|replace(' ', '_') }}</small>
+                            </div>
+                        </div>
+                        <p class="mb-0 text-muted small">
+                            {% if last %}
+                                {{ last.body[:80] }}{% if last.body|length > 80 %}...{% endif %}
+                            {% else %}
+                                No messages yet. Say hello!
+                            {% endif %}
+                        </p>
+                    </div>
+                    {% if last %}
+                    <div class="text-end ms-3">
+                        <small class="text-muted">
+                            <i class="bi bi-clock"></i>
+                            {{ last.created_at.strftime("%b %d, %H:%M") }}
+                        </small>
+                    </div>
+                    {% endif %}
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="row">
+    <div class="col-lg-8 mx-auto">
+        <div class="card text-center">
+            <div class="card-body py-5">
+                <i class="bi bi-chat-dots display-1 text-muted mb-3"></i>
+                <h3 class="card-title">No Messages Yet</h3>
+                <p class="card-text text-muted mb-4">
+                    Add songs to your playlist to get matched with people who have similar taste!
+                </p>
+                <div class="d-flex gap-2 justify-content-center">
+                    <a href="{{ url_for('search') }}" class="btn btn-primary">
+                        <i class="bi bi-search"></i> Search Music
+                    </a>
+                    <a href="{{ url_for('playlist') }}" class="btn btn-outline-primary">
+                        <i class="bi bi-music-note-list"></i> View Playlist
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

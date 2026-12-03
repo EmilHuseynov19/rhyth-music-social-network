@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+
+{% block title %}Search Music - Rhyth{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="page-title">
+            <i class="bi bi-search"></i> Search Music
+        </h1>
+    </div>
+</div>
+
+<div class="row mb-5">
+    <div class="col-lg-8 mx-auto">
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="POST" class="d-flex gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="text" 
+                           class="form-control form-control-lg" 
+                           name="q" 
+                           value="{{ q }}" 
+                           placeholder="Search for songs or artists..." 
+                           required
+                           autofocus>
+                    <button type="submit" class="btn btn-primary btn-lg px-4">
+                        <i class="bi bi-search"></i> Search
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if results %}
+<div class="row mb-3">
+    <div class="col-12">
+        <h3 class="h5 text-muted">
+            <i class="bi bi-music-note-list"></i>
+            Found {{ results|length }} result{{ 's' if results|length != 1 else '' }}
+        </h3>
+    </div>
+</div>
+
+<div class="row g-4">
+    {% for track in results %}
+    <div class="col-lg-3 col-md-4 col-sm-6 fade-in">
+        <div class="card music-card h-100">
+            <div class="album-placeholder">
+                <i class="bi bi-music-note"></i>
+            </div>
+            <div class="card-body">
+                <h6 class="card-title mb-1 text-truncate" title="{{ track.title }}">
+                    {{ track.title }}
+                </h6>
+                <p class="card-text text-muted small mb-2 text-truncate">
+                    {{ track.artist if track.artist else 'Unknown Artist' }}
+                </p>
+                
+                {% if track.stream_url and track.stream_url.strip() %}
+                    <button class="btn btn-success btn-sm w-100 mb-2 play-now-btn"
+                            data-track-id="{{ track.external_id }}"
+                            data-title="{{ track.title }}"
+                            data-artist="{{ track.artist or '' }}">
+                        <i class="bi bi-play-fill"></i> Play Now
+                    </button>
+                {% else %}
+                    <div class="alert alert-sm alert-warning mb-2 p-2 small text-center">
+                        <i class="bi bi-exclamation-triangle"></i> Preview unavailable
+                    </div>
+                {% endif %}
+
+                <button class="btn btn-outline-primary btn-sm w-100 add-to-playlist-btn"
+                        data-track-id="{{ track.external_id }}"
+                        data-title="{{ track.title }}"
+                        data-artist="{{ track.artist or '' }}">
+                    <i class="bi bi-plus-circle"></i> Add to Playlist
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% elif q %}
+<div class="row">
+    <div class="col-12">
+        <div class="alert alert-warning text-center">
+            <i class="bi bi-exclamation-triangle"></i>
+            No results found for "{{ q }}". Try different keywords.
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+// Use event delegation to handle all buttons
+document.addEventListener('DOMContentLoaded', function() {
+    document.body.addEventListener('click', function(e) {
+        // Handle "Play Now" button
+        const playBtn = e.target.closest('.play-now-btn');
+        if (playBtn) {
+            e.preventDefault();
+            const trackId = playBtn.getAttribute('data-track-id');
+            const title = playBtn.getAttribute('data-title');
+            const artist = playBtn.getAttribute('data-artist');
+            
+            console.log('Play Now clicked:', {trackId, title, artist});
+
+            if (!trackId) {
+                console.error('No trackId found!');
+                playBtn.innerHTML = '<i class="bi bi-x-circle"></i> Error: No track ID';
+                return;
+            }
+            
+            // Fetch stream URL and play immediately
+            fetch(`/api/stream/${trackId}`)
+                .then(resp => resp.json())
+                .then(data => {
+                    if (data.ok && data.stream_url) {
+                        const streamUrl = data.stream_url;
+                        // Add track to playlist via API
+                        return fetch("{{ url_for('api_add_track') }}", {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({
+                                external_id: trackId,
+                                title: title,
+                                artist: artist,
+                                stream_url: streamUrl,
+                                source_url: null
+                            })
+                        }).then(r => r.json()).then(addData => {
+                            if (addData.ok) {
+                                window.dispatchEvent(new Event('playlistUpdated'));
+                                // Play in global player
+                                if (typeof window.playInGlobalPlayer === 'function') {
+                                    window.playInGlobalPlayer({
+                                        id: trackId,
+                                        title: title,
+                                        artist: artist || 'Unknown Artist',
+                                        streamUrl: streamUrl
+                                    });
+                                }
+                                playBtn.innerHTML = '<i class="bi bi-check-circle"></i> Playing!';
+                                playBtn.classList.add('btn-success');
+                                setTimeout(() => {
+                                    playBtn.innerHTML = '<i class="bi bi-play-fill"></i> Play Now';
+                                    playBtn.classList.remove('btn-success');
+                                }, 2000);
+                            } else {
+                                throw new Error(addData.error || 'Failed to add track');
+                            }
+                        });
+                    } else {
+                        throw new Error('Stream URL not available');
+                    }
+                })
+                .catch(err => {
+                    console.error('Error:', err);
+                    playBtn.innerHTML = '<i class="bi bi-x-circle"></i> Failed';
+                    playBtn.classList.add('btn-danger');
+                    setTimeout(() => {
+                        playBtn.innerHTML = '<i class="bi bi-play-fill"></i> Play Now';
+                        playBtn.classList.remove('btn-danger');
+                    }, 2000);
+                });
+            return;
+        }
+
+        // Handle "Add to Playlist" button
+        const addBtn = e.target.closest('.add-to-playlist-btn');
+        if (addBtn) {
+            e.preventDefault();
+            const trackId = addBtn.getAttribute('data-track-id');
+            const title = addBtn.getAttribute('data-title');
+            const artist = addBtn.getAttribute('data-artist');
+            
+            console.log('Add to Playlist clicked:', {trackId, title, artist});
+
+            if (!trackId) {
+                console.error('No trackId found!');
+                addBtn.innerHTML = '<i class="bi bi-x-circle"></i> Error: No track ID';
+                return;
+            }
+            
+            // Fetch stream URL and add to playlist
+            fetch(`/api/stream/${trackId}`)
+                .then(resp => resp.json())
+                .then(data => {
+                    if (data.ok && data.stream_url) {
+                        const streamUrl = data.stream_url;
+                        addBtn.disabled = true;
+                        addBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Adding...';
+                        
+                        return fetch("{{ url_for('api_add_track') }}", {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({
+                                external_id: trackId,
+                                title: title,
+                                artist: artist,
+                                stream_url: streamUrl,
+                                source_url: null
+                            })
+                        }).then(r => r.json()).then(addData => {
+                            if (addData.ok) {
+                                window.dispatchEvent(new Event('playlistUpdated'));
+                                addBtn.innerHTML = '<i class="bi bi-check-circle"></i> Added!';
+                                addBtn.classList.add('btn-success');
+                                setTimeout(() => {
+                                    addBtn.disabled = false;
+                                    addBtn.innerHTML = '<i class="bi bi-plus-circle"></i> Add to Playlist';
+                                    addBtn.classList.remove('btn-success');
+                                }, 2000);
+                            } else {
+                                throw new Error(addData.error || 'Failed');
+                            }
+                        });
+                    } else {
+                        throw new Error('Stream URL not available');
+                    }
+                })
+                .catch(err => {
+                    console.error('Error:', err);
+                    addBtn.innerHTML = '<i class="bi bi-x-circle"></i> Failed';
+                    addBtn.classList.add('btn-danger');
+                    setTimeout(() => {
+                        addBtn.disabled = false;
+                        addBtn.innerHTML = '<i class="bi bi-plus-circle"></i> Add to Playlist';
+                        addBtn.classList.remove('btn-danger');
+                    }, 2000);
+                });
+            return;
+        }
+    });
+});
+</script>
+{% endblock %}

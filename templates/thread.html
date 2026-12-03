@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Chat with {{ other.display_name }} - Rhyth{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <a href="{{ url_for('messages') }}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Back to Messages
+        </a>
+        <h1 class="page-title">
+            <i class="bi bi-chat-dots"></i> Chat with {{ other.display_name }}
+        </h1>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8 mx-auto">
+        <div class="card mb-3">
+            <div class="card-body" style="max-height: 500px; overflow-y: auto;" id="chat-box">
+                {% for m in messages %}
+                    <div class="mb-3 {% if m.author_id == current_user.id %}text-end{% endif %}" data-message-id="{{ m.id }}">
+                        <div class="d-inline-block p-3 rounded-3 {% if m.author_id is none %}bg-light text-dark{% elif m.author_id == current_user.id %}bg-primary text-white{% else %}bg-light{% endif %}"
+                             style="max-width: 75%; word-wrap: break-word;">
+                            {% if m.author_id is none %}
+                                <strong><i class="bi bi-info-circle"></i> System:</strong><br>
+                            {% elif m.author_id != current_user.id %}
+                                <strong>{{ other.display_name }}:</strong><br>
+                            {% endif %}
+                            {{ m.body }}
+                        </div>
+                        <div class="small text-muted mt-1">
+                            <i class="bi bi-clock"></i> {{ m.created_at.strftime("%b %d, %Y %H:%M") }}
+                            {% if m.author_id == current_user.id and m.is_read %}
+                                <i class="bi bi-check-all text-success"></i> Read
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <form method="POST" id="message-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="input-group">
+                        <input type="text" 
+                               class="form-control" 
+                               name="body" 
+                               placeholder="Type your message..." 
+                               required
+                               autocomplete="off">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-send"></i> Send
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Auto-scroll to bottom of chat
+function scrollToBottom() {
+    const chatBox = document.getElementById('chat-box');
+    if (chatBox) {
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+}
+
+// Poll for new messages every 3 seconds
+let lastMessageId = {{ messages[-1].id if messages else 0 }};
+
+async function pollForNewMessages() {
+    try {
+        const response = await fetch('{{ url_for("api_get_messages", thread_id=thread.id) }}?after_id=' + lastMessageId);
+        const data = await response.json();
+        
+        if (data.ok && data.messages.length > 0) {
+            const chatBox = document.getElementById('chat-box');
+            const wasScrolledToBottom = chatBox.scrollHeight - chatBox.scrollTop <= chatBox.clientHeight + 50;
+            
+            data.messages.forEach(msg => {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'mb-3 fade-in ' + (msg.is_mine ? 'text-end' : '');
+                messageDiv.dataset.messageId = msg.id;
+                
+                let bgClass = 'bg-light';
+                let textClass = '';
+                if (msg.author_id === null) {
+                    bgClass = 'bg-light text-dark';
+                } else if (msg.is_mine) {
+                    bgClass = 'bg-primary';
+                    textClass = 'text-white';
+                }
+                
+                let authorLabel = '';
+                if (msg.author_id === null) {
+                    authorLabel = '<strong><i class="bi bi-info-circle"></i> System:</strong><br>';
+                } else if (!msg.is_mine) {
+                    authorLabel = '<strong>' + msg.author_name + ':</strong><br>';
+                }
+                
+                messageDiv.innerHTML = `
+                    <div class="d-inline-block p-3 rounded-3 ${bgClass} ${textClass}" 
+                         style="max-width: 75%; word-wrap: break-word;">
+                        ${authorLabel}
+                        ${msg.body}
+                    </div>
+                    <div class="small text-muted mt-1">
+                        <i class="bi bi-clock"></i> ${msg.created_at}
+                    </div>
+                `;
+                
+                chatBox.appendChild(messageDiv);
+                lastMessageId = msg.id;
+            });
+            
+            // Auto-scroll if user was already at bottom
+            if (wasScrolledToBottom) {
+                scrollToBottom();
+            }
+            
+            // Play a subtle notification sound (optional)
+            if (!data.messages[0].is_mine) {
+                // You can add a notification sound here
+                console.log('New message received!');
+            }
+        }
+    } catch (error) {
+        console.error('Error polling for messages:', error);
+    }
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    scrollToBottom();
+    
+    // Start polling every 3 seconds
+    setInterval(pollForNewMessages, 3000);
+});
+
+// Handle form submission with AJAX to avoid page reload
+const form = document.getElementById('message-form');
+if (form) {
+    form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const input = form.querySelector('input[name="body"]');
+        const message = input.value.trim();
+        
+        if (!message) return;
+        
+        // Disable input while sending
+        input.disabled = true;
+        const submitBtn = form.querySelector('button[type="submit"]');
+        submitBtn.disabled = true;
+        
+        try {
+            // Send message via form POST
+            const formData = new FormData();
+            formData.append('body', message);
+            
+            const response = await fetch('{{ url_for("thread", thread_id=thread.id) }}', {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (response.ok) {
+                // Clear input
+                input.value = '';
+                
+                // Poll immediately for the new message
+                await pollForNewMessages();
+            }
+        } catch (error) {
+            console.error('Error sending message:', error);
+            alert('Failed to send message. Please try again.');
+        } finally {
+            input.disabled = false;
+            submitBtn.disabled = false;
+            input.focus();
+        }
+    });
+}
+</script>
+{% endblock %}

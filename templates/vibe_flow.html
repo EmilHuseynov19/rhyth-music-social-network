@@ -1,0 +1,533 @@
+{% extends "base.html" %}
+
+{% block title %}Vibe Flow - Build Your Perfect Playlist - Rhyth{% endblock %}
+
+{% block content %}
+<style>
+    .flow-container {
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+    
+    .flow-track {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 15px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        transition: transform 0.3s ease;
+    }
+    
+    .flow-track:hover {
+        transform: translateY(-5px);
+    }
+    
+    .suggestion-card {
+        background: white;
+        border: 2px solid #e9ecef;
+        border-radius: 12px;
+        padding: 20px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+    }
+    
+    .suggestion-card:hover {
+        border-color: #667eea;
+        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+        transform: translateY(-5px);
+    }
+    
+    .flow-score {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 5px 15px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 0.9rem;
+    }
+    
+    .flow-chain {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 30px;
+    }
+    
+    .flow-arrow {
+        font-size: 2rem;
+        color: #667eea;
+        animation: bounce 2s infinite;
+    }
+    
+    @keyframes bounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+    }
+    
+    .start-track-card {
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+    
+    .start-track-card:hover {
+        transform: scale(1.05);
+        box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+    }
+    
+    .energy-indicator {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-right: 5px;
+    }
+    
+    .energy-low { background: #d1e7dd; color: #0a3622; }
+    .energy-medium { background: #fff3cd; color: #664d03; }
+    .energy-high { background: #f8d7da; color: #58151c; }
+    
+    .pulse-animation {
+        animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.7; }
+    }
+</style>
+
+<div class="flow-container">
+    <div class="row mb-4">
+        <div class="col-12 text-center">
+            <h1 class="page-title display-4">🌊 Vibe Flow</h1>
+            <p class="lead text-muted">Build the perfect playlist, one smooth transition at a time</p>
+        </div>
+    </div>
+
+    <!-- Phase 1: Choose Starting Track -->
+    <div id="phase-start" class="mb-5">
+        <div class="card">
+            <div class="card-body p-4">
+                <h3 class="card-title mb-4">
+                    <i class="bi bi-play-circle"></i> Choose Your Starting Track
+                </h3>
+                
+                {% if starting_tracks %}
+                <div class="row g-3">
+                    {% for track in starting_tracks %}
+                    <div class="col-md-3 col-sm-6">
+                        <div class="card start-track-card h-100" onclick="startFlow({{ track.id }}, '{{ track.title|replace("'", "\\'") }}', '{{ (track.artist or '')|replace("'", "\\'") }}', '{{ (track.stream_url or '')|replace("'", "\\'") }}')">
+                            <div class="album-placeholder" style="height: 120px;">
+                                <i class="bi bi-music-note" style="font-size: 2rem;"></i>
+                            </div>
+                            <div class="card-body p-3">
+                                <h6 class="card-title text-truncate mb-1" title="{{ track.title }}">
+                                    {{ track.title }}
+                                </h6>
+                                <p class="card-text text-muted small text-truncate mb-0">
+                                    {{ track.artist if track.artist else 'Unknown Artist' }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="alert alert-info text-center">
+                    <i class="bi bi-info-circle"></i> No tracks available. Add some music to your playlist first!
+                    <br>
+                    <a href="{{ url_for('search') }}" class="btn btn-primary mt-3">
+                        <i class="bi bi-search"></i> Search Music
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 2: Build the Flow -->
+    <div id="phase-build" style="display: none;">
+        <div class="card mb-4">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h3 class="card-title mb-0">
+                        <i class="bi bi-layers"></i> Your Flow
+                    </h3>
+                    <div>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="restartFlow()">
+                            <i class="bi bi-arrow-clockwise"></i> Start Over
+                        </button>
+                        <button class="btn btn-success btn-sm" onclick="saveFlow()" id="saveFlowBtn">
+                            <i class="bi bi-check-circle"></i> Save as Playlist
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="flow-chain" class="flow-chain">
+                    <!-- Tracks will be added here dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body p-4">
+                <h4 class="card-title mb-4">
+                    <i class="bi bi-magic"></i> Suggested Next Tracks
+                    <span class="pulse-animation" style="font-size: 1.5rem; margin-left: 10px;">✨</span>
+                </h4>
+                
+                <div id="suggestions-container" class="row g-4">
+                    <div class="col-12 text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="text-muted mt-2">Finding perfect matches...</p>
+                    </div>
+                </div>
+                
+                <div class="text-center mt-4">
+                    <button class="btn btn-outline-primary" onclick="skipAndGetMore()" id="skipBtn">
+                        <i class="bi bi-skip-forward"></i> Skip & Get More Suggestions
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let flowTracks = [];
+let excludeIds = [];
+let currentSuggestions = []; // Track current suggestions for skipping
+
+function startFlow(trackId, title, artist, streamUrl) {
+    document.getElementById('phase-start').style.display = 'none';
+    document.getElementById('phase-build').style.display = 'block';
+    
+    const track = {
+        id: trackId,
+        title: title,
+        artist: artist,
+        stream_url: streamUrl
+    };
+    
+    addTrackToFlow(track);
+    getNextSuggestions();
+}
+
+function addTrackToFlow(track) {
+    flowTracks.push(track);
+    excludeIds.push(track.id);
+    
+    const flowChain = document.getElementById('flow-chain');
+    
+    if (flowTracks.length > 1) {
+        const arrow = document.createElement('div');
+        arrow.className = 'flow-arrow';
+        arrow.innerHTML = '↓';
+        flowChain.appendChild(arrow);
+    }
+    
+    const trackCard = document.createElement('div');
+    trackCard.className = 'flow-track fade-in';
+    trackCard.style.width = '100%';
+    trackCard.style.maxWidth = '600px';
+    trackCard.innerHTML = `
+        <div class="d-flex align-items-center justify-content-between">
+            <div class="flex-grow-1">
+                <div class="badge bg-light text-dark mb-2">Track #${flowTracks.length}</div>
+                <h5 class="mb-1">${escapeHtml(track.title)}</h5>
+                <p class="mb-0 opacity-75">${escapeHtml(track.artist || 'Unknown Artist')}</p>
+            </div>
+            <div>
+                <button class="btn btn-light btn-sm" onclick="removeLastTrack()">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        </div>
+        ${track.stream_url ? `
+            <audio controls class="w-100 mt-3 flow-audio-player"
+                   id="flow-player-${flowTracks.length}"
+                   style="height: 35px;"
+                   onended="autoPlayNextInFlow()">
+                <source src="${escapeHtml(track.stream_url)}" type="audio/mpeg">
+            </audio>
+        ` : ''}
+    `;
+    
+    flowChain.appendChild(trackCard);
+    trackCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+async function getNextSuggestions() {
+    const currentTrackId = flowTracks[flowTracks.length - 1].id;
+
+    console.log('Fetching suggestions for track:', currentTrackId);
+    console.log('Excluding', excludeIds.length, 'tracks');
+
+    document.getElementById('suggestions-container').innerHTML = `
+        <div class="col-12 text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="text-muted mt-2">Finding perfect matches from database...</p>
+        </div>
+    `;
+
+    try {
+        const response = await fetch('{{ url_for("api_flow_next") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                current_track_id: currentTrackId,
+                exclude_ids: excludeIds
+            })
+        });
+
+        const data = await response.json();
+        console.log('Received suggestions:', data);
+
+        if (data.ok && data.suggestions.length > 0) {
+            currentSuggestions = data.suggestions; // Store current suggestions
+            console.log('Displaying', data.suggestions.length, 'suggestions');
+            displaySuggestions(data.suggestions);
+
+            // Show skip button
+            const skipBtn = document.getElementById('skipBtn');
+            if (skipBtn) skipBtn.style.display = 'block';
+        } else {
+            document.getElementById('suggestions-container').innerHTML = `
+                <div class="col-12">
+                    <div class="alert alert-info text-center">
+                        <i class="bi bi-info-circle"></i> ${data.message || 'No more suggestions available. Try searching for more music to add to the database!'}
+                        <br><br>
+                        <a href="{{ url_for('search') }}" class="btn btn-primary">
+                            <i class="bi bi-search"></i> Search for More Music
+                        </a>
+                    </div>
+                </div>
+            `;
+            document.getElementById('skipBtn').style.display = 'none';
+        }
+    } catch (error) {
+        console.error('Error fetching suggestions:', error);
+        document.getElementById('suggestions-container').innerHTML = `
+            <div class="col-12">
+                <div class="alert alert-danger text-center">
+                    <i class="bi bi-exclamation-triangle"></i> Failed to load suggestions. Try again.
+                    <br>
+                    <button class="btn btn-outline-primary mt-2" onclick="getNextSuggestions()">
+                        <i class="bi bi-arrow-clockwise"></i> Retry
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+}
+
+function displaySuggestions(suggestions) {
+    const container = document.getElementById('suggestions-container');
+    container.innerHTML = '';
+    
+    suggestions.forEach((suggestion, index) => {
+        const track = suggestion.track;
+        const score = suggestion.flow_score;
+        const reason = suggestion.reason;
+        
+        const col = document.createElement('div');
+        col.className = 'col-md-4 fade-in';
+        col.style.animationDelay = `${index * 0.1}s`;
+        
+        col.innerHTML = `
+            <div class="suggestion-card" onclick='selectSuggestion(${track.id}, ${JSON.stringify(track.title)}, ${JSON.stringify(track.artist || '')}, ${JSON.stringify(track.stream_url || '')})'>
+                <div class="flow-score">${Math.round(score)}%</div>
+                
+                <div class="album-placeholder mb-3" style="height: 150px;">
+                    <i class="bi bi-music-note" style="font-size: 3rem;"></i>
+                </div>
+                
+                <h6 class="mb-1 text-truncate" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</h6>
+                <p class="text-muted small mb-2 text-truncate">${escapeHtml(track.artist || 'Unknown Artist')}</p>
+                
+                <div class="mb-2">
+                    ${track.energy_level ? `<span class="energy-indicator energy-${track.energy_level <= 3 ? 'low' : track.energy_level <= 7 ? 'medium' : 'high'}">Energy: ${track.energy_level}/10</span>` : ''}
+                    ${track.tempo ? `<span class="badge bg-secondary">${track.tempo}</span>` : ''}
+                    ${track.mood ? `<span class="badge bg-info">${track.mood}</span>` : ''}
+                </div>
+                
+                <div class="text-center">
+                    <span class="badge bg-success">${escapeHtml(reason)}</span>
+                </div>
+                
+                ${track.stream_url ? `
+                    <audio controls class="w-100 mt-3 suggestion-audio-player" onclick="event.stopPropagation()">
+                        <source src="${escapeHtml(track.stream_url)}" type="audio/mpeg">
+                    </audio>
+                ` : ''}
+            </div>
+        `;
+        
+        container.appendChild(col);
+    });
+}
+
+function selectSuggestion(trackId, title, artist, streamUrl) {
+    const track = {
+        id: trackId,
+        title: title,
+        artist: artist,
+        stream_url: streamUrl
+    };
+    
+    addTrackToFlow(track);
+    getNextSuggestions();
+}
+
+function skipAndGetMore() {
+    // Add current suggestions to exclude list so we get different ones
+    if (currentSuggestions && currentSuggestions.length > 0) {
+        console.log('Excluding current suggestions:', currentSuggestions.length);
+        currentSuggestions.forEach(suggestion => {
+            if (suggestion.track && suggestion.track.id) {
+                if (!excludeIds.includes(suggestion.track.id)) {
+                    excludeIds.push(suggestion.track.id);
+                    console.log('Added to exclude list:', suggestion.track.title);
+                }
+            }
+        });
+        console.log('Total excluded tracks:', excludeIds.length);
+    }
+
+    // Show loading state
+    document.getElementById('suggestions-container').innerHTML = `
+        <div class="col-12 text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="text-muted mt-2">Finding new suggestions...</p>
+        </div>
+    `;
+
+    // Fetch new suggestions
+    getNextSuggestions();
+}
+
+function removeLastTrack() {
+    if (flowTracks.length <= 1) {
+        alert("Can't remove the starting track!");
+        return;
+    }
+    
+    flowTracks.pop();
+    excludeIds.pop();
+    
+    const flowChain = document.getElementById('flow-chain');
+    const children = Array.from(flowChain.children);
+    
+    if (children.length >= 2) {
+        flowChain.removeChild(children[children.length - 1]);
+        flowChain.removeChild(children[children.length - 2]);
+    }
+    
+    getNextSuggestions();
+}
+
+async function saveFlow() {
+    const playlistName = prompt('Name your Vibe Flow playlist:', `Vibe Flow ${new Date().toLocaleDateString()}`);
+    
+    if (!playlistName) return;
+    
+    const btn = document.getElementById('saveFlowBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Saving...';
+    
+    try {
+        const response = await fetch('{{ url_for("api_flow_save") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: playlistName,
+                track_ids: flowTracks.map(t => t.id)
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.ok) {
+            alert(`✅ Saved as "${playlistName}"!`);
+            window.location.href = '{{ url_for("playlist") }}';
+        } else {
+            throw new Error(data.error || 'Failed to save');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Failed to save playlist: ' + error.message);
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-check-circle"></i> Save as Playlist';
+    }
+}
+
+function restartFlow() {
+    if (confirm('Start over? Your current flow will be lost.')) {
+        location.reload();
+    }
+}
+
+// Auto-play next track in flow when current one ends
+function autoPlayNextInFlow() {
+    const allPlayers = document.querySelectorAll('.flow-audio-player');
+    let currentPlayingIndex = -1;
+
+    // Find which player just finished
+    allPlayers.forEach((player, index) => {
+        if (player.currentTime > 0 && player.ended) {
+            currentPlayingIndex = index;
+        }
+    });
+
+    // Play the next one
+    const nextIndex = currentPlayingIndex + 1;
+    if (nextIndex < allPlayers.length) {
+        const nextPlayer = allPlayers[nextIndex];
+        nextPlayer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        setTimeout(() => {
+            nextPlayer.play().catch(err => {
+                console.log('Auto-play blocked or failed:', err);
+            });
+        }, 500);
+    } else {
+        // If no more tracks in flow, show a notification
+        console.log('Flow complete! Add more tracks or save your playlist.');
+    }
+}
+
+// Pause other players when one starts playing
+document.addEventListener('DOMContentLoaded', function() {
+    document.body.addEventListener('play', function(e) {
+        if (e.target.tagName === 'AUDIO') {
+            // Pause all other audio players when one starts
+            const allAudioPlayers = document.querySelectorAll('audio');
+            allAudioPlayers.forEach(player => {
+                if (player !== e.target && !player.paused) {
+                    player.pause();
+                }
+            });
+        }
+    }, true);
+});
+</script>
+{% endblock %}

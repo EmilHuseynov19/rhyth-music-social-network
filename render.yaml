@@ -1,0 +1,30 @@
+# Render Blueprint: one click creates the Rhyth website and its PostgreSQL database.
+# In the Render dashboard: New → Blueprint → choose this repository.
+services:
+  - type: web
+    name: rhyth
+    runtime: python
+    plan: free
+    branch: feature/hum-to-search
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
+    healthCheckPath: /login
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rhyth-db
+          property: connectionString
+      - key: MATCH_INTERVAL_SECONDS
+        value: "300"
+      - key: HUM_DAILY_LIMIT
+        value: "30"
+
+databases:
+  - name: rhyth-db
+    plan: free
+    databaseName: rhyth
+    user: rhyth

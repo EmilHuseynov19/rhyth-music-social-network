@@ -21,6 +21,16 @@ Rhyth connects people through the music they listen to. You search for songs, pl
 
 Python 3.10+ · Flask 3 · Flask-Login · Flask-WTF (CSRF) · SQLAlchemy 2 · PostgreSQL · Bootstrap 5 · vanilla JavaScript
 
+## Put it online (Render, free)
+
+The repository includes `render.yaml`, which creates the website and its PostgreSQL database in one go.
+
+1. Sign up at https://render.com with your GitHub account (free).
+2. In the Render dashboard click **New → Blueprint**, choose **rhyth-music-social-network**, and click **Apply**.
+3. Wait for the first deploy (about 5 minutes). Your link is shown at the top of the **rhyth** service, like `https://rhyth-xxxx.onrender.com`.
+
+On its first start the site creates its tables and loads lyrics for a few artists in the background. Free-tier notes: the site sleeps after 15 minutes without visitors (the next visit takes about a minute to wake it), and Render's free database expires after 30 days unless upgraded. Search and playback use Mail.ru, which may be slower or blocked from Render's servers.
+
 ## Run it on your laptop (easiest)
 
 You only need **Python 3.9+** and **Git**. Everything else, including the database, is set up for you.
@@ -153,6 +163,7 @@ templates/              Jinja pages (all extend base.html)
 run_migrations.py       Schema upgrades for older databases
 migrate_*.py            Individual older migrations
 run_local.py            One-command local run with a built-in database
+wsgi.py, render.yaml    Production start (gunicorn) and Render deploy blueprint
 start_app.ps1 / .sh     Start scripts
 docs/                   Notes on individual features (player, Play Now, playlist)
 ```
